@@ -48,8 +48,10 @@ export default function App() {
             // The local copy is the reference: it is always shown when it exists.
             // The file is only a fallback (empty browser storage) and a backup.
             if (localData) {
+                // A migration changed the data → save the migrated copy everywhere.
+                if (migrateData(localData) !== localData) setData(save(migrateData(localData)));
                 // The file is behind (e.g. session closed before the upload finished) → catch it up.
-                if (localTs !== fileTs) sendRemote(localData);
+                else if (localTs !== fileTs) sendRemote(localData);
             } else if (fileData) {
                 const migrated = migrateData(fileData);
                 setData(migrated);
@@ -276,6 +278,20 @@ const hasDoingTask = useMemo(
     const planExamRevisions = exam        => persist(withRevisionTasks(data, exam));
     const deleteExam        = id          => removeWithUndo("exams", id, e => e.name);
     const updateExam        = (id,patch)  => persist({ ...data, exams: getExams().map(e=>e.id===id?{...e,...patch}:e) });
+    // ── Semesters: archive the current one, keep the degree average ──
+    const getSemesters    = () => data.semesters || [];
+    const currentSemester = data.settings?.currentSemester || {};
+    const endSemester = ({ name, program, nextName, nextProgram }) => {
+        const d = dataRef.current;
+        const archived = { id:uid(), name, program, endedAt:todayKey, courses:d.courses || [], exams:d.exams || [], courseProgress:d.courseProgress || {} };
+        persist({ ...d, semesters:[...(d.semesters || []), archived], courses:[], exams:[], courseProgress:{},
+            settings:{ ...d.settings, currentSemester:{ name:nextName, program:nextProgram } } });
+        triggerUndo(() => commitData(d), L(`Semestre "${name}" archivé`, `Semester "${name}" archived`));
+    };
+    const updateCurrentSemester = patch => updateSettings({ currentSemester:{ ...currentSemester, ...patch } });
+    const updateArchivedCourse = (semId, courseId, patch) => persist({ ...data, semesters:getSemesters().map(x => x.id !== semId ? x : { ...x, courses:x.courses.map(c => c.id === courseId ? { ...c, ...patch } : c) }) });
+    const updateSemester = (semId, patch) => persist({ ...data, semesters:getSemesters().map(x => x.id === semId ? { ...x, ...patch } : x) });
+    const deleteSemester = id => removeWithUndo("semesters", id, x => x.name);
     // ── Projects ──
     const getProjects       = ()          => data.projects || [];
     const addProject        = p           => persist({ ...data, projects: [...getProjects(), p] });
@@ -915,7 +931,8 @@ const hasDoingTask = useMemo(
                         {tab==="analytics" && <AnalyticsView data={data} weekKey={weekKey} monthKey={monthKey} dailyHabitsCount={getDailyHabitsList().length} journal={data.journal||{}} weekReviews={data.weekReviews||{}} pomodoro={data.pomodoro||{}} settings={getSettings()} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} t={t} s={s} />}
                         {tab==="recipes"   && <RecipesView recipes={getRecipes()} meals={data.meals||{}} shopping={data.shopping||{}} onAdd={addRecipe} onUpdate={updateRecipe} onDelete={deleteRecipe} onAddMeal={addMeal} onRemoveMeal={removeMeal} onUpdateShopping={patch=>persist({ ...data, shopping:{ ...(data.shopping||{}), ...patch } })} s={s} t={t} />}
                         {tab==="movies"    && <MoviesView movies={getMovies()} onAdd={addMovie} onRemove={removeMovie} onSetStatus={setMovieStatus} onReorder={reorderMovies} onUpdate={updateMovie} s={s} t={t} />}
-                        {tab==="cours"     && <CoursesView courses={getCourses()} courseProgress={data.courseProgress||{}} exams={getExams()} onAddCourse={addCourse} onUpdateCourse={updateCourse} onDeleteCourse={deleteCourse} onToggleSession={toggleCourseSession} onAddExam={addExam} onPlanRevisions={planExamRevisions} onUpdateExam={updateExam} onDeleteExam={deleteExam} data={data} s={s} t={t} />}
+                        {tab==="cours"     && <CoursesView courses={getCourses()} courseProgress={data.courseProgress||{}} exams={getExams()} onAddCourse={addCourse} onUpdateCourse={updateCourse} onDeleteCourse={deleteCourse} onToggleSession={toggleCourseSession} onAddExam={addExam} onPlanRevisions={planExamRevisions} onUpdateExam={updateExam} onDeleteExam={deleteExam} data={data}
+                            semesters={getSemesters()} sem={{ current:currentSemester, onEnd:endSemester, onUpdateCurrent:updateCurrentSemester, onUpdateArchivedCourse:updateArchivedCourse, onDelete:deleteSemester, onUpdate:updateSemester }} s={s} t={t} />}
                         {tab==="projets"   && <ProjectsView projects={getProjects()} data={data} onAddProject={addProject} onUpdateProject={updateProject} onDeleteProject={deleteProject} s={s} t={t} />}
                         {tab==="budget"    && <BudgetView expenses={getBudgetExpenses()} contributions={getBudgetContribs()} reimbursements={getBudgetReimbs()} settings={getBudgetSettings()} onAddExpense={addBudgetExpense} onUpdateExpense={updateBudgetExpense} onDeleteExpense={deleteBudgetExpense} onAddContribution={addBudgetContrib} onDeleteContribution={deleteBudgetContrib} onUpdateSettings={updateBudgetSettings} onAddReimb={addBudgetReimb} onDeleteReimb={deleteBudgetReimb} visible={budgetVisible} onShow={()=>setBudgetVisible(true)} onHide={()=>setBudgetVisible(false)} s={s} t={t} />}
                     </div>

@@ -52,6 +52,18 @@ export function migrateData(d) {
         }
         if (changed) d = { ...d, courseProgress: cp };
     }
+    // Before semesters existed, every course sat in one list. The first time, move those
+    // courses into a history entry tied to no degree, so a new degree starts from zero.
+    if (!Array.isArray(d.semesters)) {
+        const courses = d.courses || [];
+        if (courses.length) {
+            const start = courses.map(c => c.semesterStart).filter(Boolean).sort()[0] || "";
+            const y = start.slice(0, 4), m = Number(start.slice(5, 7));
+            const name = y ? `${m >= 8 ? "Automne" : "Printemps"} ${y}` : "Anciens cours";
+            d = { ...d, semesters:[{ id:"legacy", name, program:"", endedAt:start, courses, exams:d.exams || [], courseProgress:d.courseProgress || {} }],
+                  courses:[], exams:[], courseProgress:{} };
+        } else d = { ...d, semesters:[] };
+    }
     return d;
 }
 export async function loadFromFile() {

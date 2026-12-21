@@ -1,4 +1,4 @@
-# 🎯 CoolPlanning
+﻿# 🎯 CoolPlanning
 
 An all-in-one personal planning app, built with React + Vite.
 
@@ -58,7 +58,8 @@ Ordered by use: today first, then the small trackers, then the longer view.
 ### 🎓 Courses
 - Attendance tracking by week and time slot
 - Deadlines (exams, assignments, projects, orals) with checklists, editable
-- Grades out of 6 (per exam with weights, or final grade) and ECTS-weighted average
+- Grades out of 6: final grade, or a **grade breakdown** in % (midterm 30 %, project 20 %, final 50 %…) with the current grade and the grade needed on the rest to get a 4, or exam grades with weights
+- **End the semester**: archives the courses, deadlines and grades in a history and starts an empty list; a running **degree average** (Bachelor, Master…) is computed over all its semesters, archived grades stay editable. Courses from before this feature go to a hidden "history with no degree"
 - Automatic review tasks before an exam (D-7, D-5, D-3, D-1)
 
 ### 📁 Projects & 🍽️ Recipes

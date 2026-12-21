@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { COURSE_COLORS, DAYS_FR, EXAM_TYPES, TIMETABLE_TYPES } from "../lib/constants.js";
 import { courseGrade, gradeColor } from "../lib/courses.js";
+import { GradeParts } from "./GradeParts.jsx";
+import { SemestersPanel } from "./SemestersPanel.jsx";
 import { L, _LANG, tr } from "../lib/i18n.js";
 import { dateToKey, getTodayKey, localDate, relDayLabel, tSlot, toMonday, uid } from "../lib/utils.js";
 
@@ -19,36 +21,7 @@ function ChecklistAddItem({ examId, checklist, onUpdateExam, s }) {
     );
 }
 
-function GradesSummary({ courses, exams, t, s }) {
-    const graded = courses.map(c => ({ c, g:courseGrade(c, exams) })).filter(x => x.g != null);
-    if (!graded.length) return null;
-    const credits = x => Number(x.c.credits) || 0;
-    const totalCred = graded.reduce((a,x)=>a+credits(x), 0);
-    const avg = totalCred ? graded.reduce((a,x)=>a + x.g*credits(x), 0) / totalCred : null;
-    const acquired = graded.filter(x => x.g >= 4).reduce((a,x)=>a+credits(x), 0);
-    const allCred = courses.reduce((a,c)=>a + (Number(c.credits)||0), 0);
-    return (
-        <div className="gc" style={{ ...s.card, marginBottom:18, padding:"14px 18px", display:"flex", gap:22, alignItems:"center", flexWrap:"wrap" }}>
-            <div>
-                <div style={{ fontSize:10, color:t.textDim, fontWeight:700, textTransform:"uppercase", letterSpacing:"0.8px" }}>🎯 {L("Moyenne pondérée (ECTS)","Weighted average (ECTS)")}</div>
-                <div style={{ fontSize:26, fontWeight:900, color:gradeColor(avg) }}>{avg != null ? avg.toFixed(2) : "—"}</div>
-            </div>
-            <div style={{ fontSize:12, color:t.textSub }}>
-                <div>{L("ECTS réussis","ECTS passed")} : <strong style={{ color:t.text }}>{acquired}</strong> / {allCred}</div>
-                <div>{L("Cours notés","Graded courses")} : <strong style={{ color:t.text }}>{graded.length}</strong> / {courses.length}</div>
-            </div>
-            <div style={{ display:"flex", gap:6, flexWrap:"wrap", flex:1, justifyContent:"flex-end" }}>
-                {graded.sort((a,b)=>b.g-a.g).map(x => (
-                    <span key={x.c.id} title={`${x.c.name} · ${x.c.credits} ECTS`} style={{ fontSize:11, padding:"3px 9px", borderRadius:20, background:gradeColor(x.g)+"18", color:gradeColor(x.g), border:`1px solid ${gradeColor(x.g)}40` }}>
-                        {x.c.emoji} {x.c.name.length > 14 ? x.c.name.slice(0,13)+"…" : x.c.name} <strong>{x.g.toFixed(2)}</strong>
-                    </span>
-                ))}
-            </div>
-        </div>
-    );
-}
-
-export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCourse, onDeleteCourse, onToggleSession, onAddExam, onPlanRevisions, onUpdateExam, onDeleteExam, data, s, t }) {
+export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCourse, onDeleteCourse, onToggleSession, onAddExam, onPlanRevisions, onUpdateExam, onDeleteExam, data, semesters, sem, s, t }) {
     const [editingExam, setEditingExam] = useState(null);
     const [ePlanRev, setEPlanRev] = useState(true);
     const [eGrade, setEGrade] = useState(""); const [eWeight, setEWeight] = useState("");
@@ -179,7 +152,8 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                 </div>
             )}
 
-            <GradesSummary courses={courses} exams={exams} t={t} s={s} />
+            <SemestersPanel semesters={semesters} current={sem.current} courses={courses} exams={exams} onEndSemester={sem.onEnd} onUpdateCurrent={sem.onUpdateCurrent}
+                            onUpdateArchivedCourse={sem.onUpdateArchivedCourse} onDeleteSemester={sem.onDelete} onUpdateSemester={sem.onUpdate} s={s} t={t} />
 
             <div style={{ display:"grid", gridTemplateColumns:"220px 1fr", gap:18, alignItems:"start" }}>
                 {/* Left: course list */}
@@ -242,11 +216,12 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                                            onBlur={e=>onUpdateCourse(sel.id,{ grade: e.target.value==="" ? null : Number(e.target.value) })}
                                            style={{ ...s.input, width:80, padding:"4px 8px", fontSize:13, fontWeight:700, color:gradeColor(g) }} />
                                     <span style={{ fontSize:11, color:t.textDim }}>
-                                        {sel.grade == null && computed != null ? L("calculée à partir des notes d'examens","computed from exam grades") : L("sur 6 — laisse vide pour la calculer depuis les examens","out of 6 — leave empty to compute it from exams")}
+                                        {sel.grade == null && computed != null ? ((sel.gradeParts||[]).some(p=>p.grade!=null) ? L("calculée à partir de la composition ci-dessous","computed from the breakdown below") : L("calculée à partir des notes d'examens","computed from exam grades")) : L("sur 6 — laisse vide pour la calculer (composition ou examens)","out of 6 — leave empty to compute it (breakdown or exams)")}
                                     </span>
                                 </div>
                             );
                         })()}
+                        <GradeParts key={sel.id} course={sel} onUpdateCourse={onUpdateCourse} s={s} t={t} />
                         {(sel.timetable?.length||0)>0&&(
                             <div style={{ padding:"8px 14px", borderBottom:`1px solid ${t.divider}`, display:"flex", flexWrap:"wrap", gap:5 }}>
                                 {sel.timetable.map(slot=>(
