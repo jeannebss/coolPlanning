@@ -65,16 +65,16 @@ function HistoryCalendar({ data, t, s }) {
                     const isSel   = selDk===dk, isToday=dk===todayKey;
                     let dotCol = null;
                     if (!future) {
-                        if (hasJ && total>0) dotCol="#8b5cf6";
+                        if (hasJ && total>0) dotCol="rgb(var(--acc))";
                         else if (hasJ)       dotCol="#38bdf8";
                         else if (total>0)    dotCol = done/total>=0.8?"#34d399":done/total>=0.5?"#f97316":"#f87171";
                     }
                     return (
                         <button key={dk} onClick={()=>setSelDk(isSel?null:dk)}
-                                style={{ padding:"5px 2px", borderRadius:7, border:`1px solid ${isSel?"#8b5cf6":isToday?"rgba(139,92,246,0.45)":"transparent"}`,
-                                    background:isSel?"rgba(139,92,246,0.15)":isToday?"rgba(139,92,246,0.07)":"transparent",
+                                style={{ padding:"5px 2px", borderRadius:7, border:`1px solid ${isSel?"rgb(var(--acc))":isToday?"rgba(var(--acc),0.45)":"transparent"}`,
+                                    background:isSel?"rgba(var(--acc),0.15)":isToday?"rgba(var(--acc),0.07)":"transparent",
                                     cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", gap:2, opacity:future?0.3:1 }}>
-                            <span style={{ fontSize:11, fontWeight:isToday?800:400, color:isToday?"#c4b5fd":t.text, lineHeight:1 }}>{d}</span>
+                            <span style={{ fontSize:11, fontWeight:isToday?800:400, color:isToday?"rgb(var(--acc-hi))":t.text, lineHeight:1 }}>{d}</span>
                             {dotCol && <div style={{ width:5, height:5, borderRadius:"50%", background:dotCol, flexShrink:0 }} />}
                             {mood>0 && !future && <span style={{ fontSize:8, lineHeight:1 }}>{MOOD_EM[mood]}</span>}
                         </button>
@@ -84,7 +84,7 @@ function HistoryCalendar({ data, t, s }) {
 
             {/* Legend */}
             <div style={{ display:"flex", gap:10, marginTop:8, flexWrap:"wrap" }}>
-                {[["#8b5cf6",tr("legend_jt")],["#38bdf8",tr("legend_j")],["#34d399",tr("legend_80")],["#f97316",tr("legend_50")],["#f87171",tr("legend_u50")]].map(([col,lbl])=>(
+                {[["rgb(var(--acc))",tr("legend_jt")],["#38bdf8",tr("legend_j")],["#34d399",tr("legend_80")],["#f97316",tr("legend_50")],["#f87171",tr("legend_u50")]].map(([col,lbl])=>(
                     <div key={lbl} style={{ display:"flex", alignItems:"center", gap:3 }}>
                         <div style={{ width:6, height:6, borderRadius:"50%", background:col, flexShrink:0 }} />
                         <span style={{ fontSize:9, color:t.textDim }}>{lbl}</span>
@@ -94,9 +94,9 @@ function HistoryCalendar({ data, t, s }) {
 
             {/* Day detail panel */}
             {selData && (
-                <div className="fu" style={{ marginTop:12, borderRadius:12, border:`1px solid rgba(139,92,246,0.3)`, overflow:"hidden" }}>
-                    <div style={{ padding:"9px 14px", background:"rgba(139,92,246,0.08)", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-            <span style={{ fontSize:12, fontWeight:700, color:"#c4b5fd" }}>
+                <div className="fu" style={{ marginTop:12, borderRadius:12, border:`1px solid rgba(var(--acc),0.3)`, overflow:"hidden" }}>
+                    <div style={{ padding:"9px 14px", background:"rgba(var(--acc),0.08)", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+            <span style={{ fontSize:12, fontWeight:700, color:"rgb(var(--acc-hi))" }}>
               {new Date(selDk+"T12:00:00").toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
             </span>
                         {selData.mood>0 && <span style={{ fontSize:18 }}>{MOOD_EM[selData.mood]}</span>}
@@ -139,7 +139,7 @@ function JournalHistoryEntry({ dk, tx, isOpen, onToggle, onSave, t, s }) {
     const [editing, setEditing] = useState(false);
     useEffect(() => { setDraft(tx); }, [tx]);
     return (
-        <div style={{ borderRadius:10, border:`1px solid ${editing?"#8b5cf6":t.cardBdr}`, transition:"border-color 0.2s" }}>
+        <div style={{ borderRadius:10, border:`1px solid ${editing?"rgb(var(--acc))":t.cardBdr}`, transition:"border-color 0.2s" }}>
             <div style={{ display:"flex", alignItems:"center", padding:"8px 14px", background:t.progressBg, borderRadius: isOpen ? "10px 10px 0 0" : 10 }}>
                 <button onClick={onToggle} style={{ flex:1, display:"flex", justifyContent:"space-between", alignItems:"center", background:"none", border:"none", cursor:"pointer", padding:0 }}>
           <span style={{ fontSize:12, fontWeight:600, color:t.textSub }}>
@@ -163,7 +163,7 @@ function JournalHistoryEntry({ dk, tx, isOpen, onToggle, onSave, t, s }) {
               />
                             <div style={{ display:"flex", gap:8, marginTop:8, justifyContent:"flex-end" }}>
                                 <button onClick={()=>{setDraft(tx);setEditing(false);}} style={{ padding:"5px 14px", borderRadius:8, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:12, cursor:"pointer" }}>{tr("cancel")}</button>
-                                <button onClick={()=>{onSave(draft);setEditing(false);}} style={{ padding:"5px 14px", borderRadius:8, border:"1px solid rgba(139,92,246,0.5)", background:"rgba(139,92,246,0.15)", color:"#c4b5fd", fontSize:12, fontWeight:700, cursor:"pointer" }}>{tr("save_lbl")}</button>
+                                <button onClick={()=>{onSave(draft);setEditing(false);}} style={{ padding:"5px 14px", borderRadius:8, border:"1px solid rgba(var(--acc),0.5)", background:"rgba(var(--acc),0.15)", color:"rgb(var(--acc-hi))", fontSize:12, fontWeight:700, cursor:"pointer" }}>{tr("save_lbl")}</button>
                             </div>
                         </>
                     ) : (
@@ -315,7 +315,7 @@ export function HistoryView({ data, onDeletePomodoro, onJournalChange, onDeleteG
                                     const dayTotal = sessions.reduce((s,x)=>s+(x.mins||0),0);
                                     return (
                                         <div key={dk}>
-                                            <div style={{ fontSize:11, fontWeight:700, color:"#8b5cf6", padding:"4px 8px", display:"flex", justifyContent:"space-between" }}>
+                                            <div style={{ fontSize:11, fontWeight:700, color:"rgb(var(--acc))", padding:"4px 8px", display:"flex", justifyContent:"space-between" }}>
                                                 <span>{new Date(dk+"T12:00:00").toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"long",day:"numeric",month:"long"})}</span>
                                                 <span style={{ fontWeight:400, color:t.textDim }}>{fmtTime(dayTotal)}</span>
                                             </div>
@@ -324,7 +324,7 @@ export function HistoryView({ data, onDeletePomodoro, onJournalChange, onDeleteG
                                                     <div key={sess.id} className="fu" style={{ display:"flex", alignItems:"center", gap:10, padding:"6px 10px 6px 16px", borderRadius:8, border:`1px solid ${t.cardBdr}` }}>
                                                         <span style={{ fontSize:12 }}>🍅</span>
                                                         <span style={{ fontSize:11, color:t.textSub, flex:1 }}>{tr("session_sg")} {i+1}{sess.at ? ` · ${sess.at}` : ""}</span>
-                                                        <span style={{ fontSize:11, fontWeight:700, color:"#8b5cf6" }}>{fmtTime(sess.mins)}</span>
+                                                        <span style={{ fontSize:11, fontWeight:700, color:"rgb(var(--acc))" }}>{fmtTime(sess.mins)}</span>
                                                         <button onClick={() => onDeletePomodoro(dk, sess.id)}
                                                                 style={{ background:"none", border:"none", cursor:"pointer", color:t.delColor, fontSize:12, padding:"2px 5px", opacity:0.35, transition:"opacity 0.15s" }}
                                                                 onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.35"}

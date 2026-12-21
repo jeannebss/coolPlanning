@@ -146,7 +146,7 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                 <div className="gc" style={{ ...s.card, marginBottom:18 }}>
                     <div style={s.cardHead}>
                         <span style={s.cardTitle}>{tr("upcoming_dl")}</span>
-                        <button onClick={openNewExam} style={{ fontSize:11, padding:"4px 12px", borderRadius:8, border:"1px solid rgba(139,92,246,0.4)", background:"rgba(139,92,246,0.1)", color:"#c4b5fd", cursor:"pointer" }}>{tr("add_exam_btn")}</button>
+                        <button onClick={openNewExam} style={{ fontSize:11, padding:"4px 12px", borderRadius:8, border:"1px solid rgba(var(--acc),0.4)", background:"rgba(var(--acc),0.1)", color:"rgb(var(--acc-hi))", cursor:"pointer" }}>{tr("add_exam_btn")}</button>
                     </div>
                     <div style={{ padding:"10px 14px", display:"flex", flexDirection:"column", gap:6 }}>
                         {upcoming.map(exam=>{
@@ -185,7 +185,7 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                 {/* Left: course list */}
                 <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
                     <button className="bg" onClick={()=>{ resetCourse(); setShowCourse(true); }} style={{ ...s.addBtn, width:"100%", fontSize:12, marginBottom:2 }}>{tr("new_course")}</button>
-                    {!upcoming.length&&<button onClick={openNewExam} style={{ width:"100%",padding:"7px",borderRadius:10,border:"1px dashed rgba(139,92,246,0.3)",background:"transparent",color:"#8b5cf6",fontSize:11,cursor:"pointer" }}>{tr("add_deadline")}</button>}
+                    {!upcoming.length&&<button onClick={openNewExam} style={{ width:"100%",padding:"7px",borderRadius:10,border:"1px dashed rgba(var(--acc),0.3)",background:"transparent",color:"rgb(var(--acc))",fontSize:11,cursor:"pointer" }}>{tr("add_deadline")}</button>}
                     {(() => {
                         const active = courses.filter(c=>!isCourseEnded(c)||hasFutureExam(c.id));
                         const hist   = courses.filter(c=>isCourseEnded(c)&&!hasFutureExam(c.id));
@@ -227,7 +227,7 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                             <span style={{ fontSize:20 }}>{sel.emoji}</span>
                             <span style={{ ...s.cardTitle, flex:1, fontSize:14, fontWeight:700, color:sel.color }}>{sel.name}</span>
                             <span style={{ fontSize:11, color:t.textDim }}>{sel.credits} {tr("ects_lbl")} · {sel.totalWeeks} {tr("weeks_short")}</span>
-                            {studyMinsByCourse[sel.id]>0 && <span style={{ fontSize:11, padding:"2px 8px", borderRadius:20, background:"rgba(168,139,250,0.12)", color:"#a78bfa", border:"1px solid rgba(168,139,250,0.3)" }}>🍅 {fmtStudy(studyMinsByCourse[sel.id])}</span>}
+                            {studyMinsByCourse[sel.id]>0 && <span style={{ fontSize:11, padding:"2px 8px", borderRadius:20, background:"rgba(168,139,250,0.12)", color:"rgb(var(--acc-mid))", border:"1px solid rgba(168,139,250,0.3)" }}>🍅 {fmtStudy(studyMinsByCourse[sel.id])}</span>}
                             <button onClick={()=>{ setEditCourse(sel); setCName(sel.name); setCColor(sel.color); setCEmoji(sel.emoji); setCCreds(sel.credits); setCStart(sel.semesterStart||""); setCWeeks(sel.totalWeeks); setCSlots([...(sel.timetable||[])]);  setShowCourse(true); }}
                                     style={{ fontSize:11, padding:"3px 9px", borderRadius:7, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, cursor:"pointer" }}>✏️</button>
                             <button onClick={()=>{ onDeleteCourse(sel.id); setSelId(courses.find(c=>c.id!==sel.id)?.id||null); }} className="db" style={{ ...s.delBtn, opacity:0.4, fontSize:14 }}>🗑</button>
@@ -315,8 +315,8 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                                                     <span style={{ fontSize:10, fontWeight:700, color:urg }}>{relDayLabel(diff)}</span>
                                                     {checklist.length>0 && <span style={{ fontSize:10, color:t.textDim }}>{doneCount}/{checklist.length}</span>}
                                                     {exam.grade != null && <span style={{ fontSize:11, fontWeight:800, color:gradeColor(exam.grade) }}>{exam.grade}{exam.weight?<span style={{ fontWeight:400, color:t.textDim }}> ({exam.weight}%)</span>:null}</span>}
-                                                    {diff>1 && !exam.revisionsPlanned && <button onClick={()=>onPlanRevisions(exam)} title={L("Ajoute des tâches de révision à J-7, J-5, J-3 et J-1","Adds review tasks on D-7, D-5, D-3 and D-1")} style={{ fontSize:10, padding:"2px 8px", borderRadius:7, border:"1px solid rgba(139,92,246,0.4)", background:"transparent", color:"#a78bfa", cursor:"pointer" }}>📅 {L("Planifier les révisions","Plan reviews")}</button>}
-                                                    {exam.revisionsPlanned && diff>=0 && <span style={{ fontSize:10, color:"#a78bfa" }} title={L("Tâches de révision ajoutées","Review tasks added")}>📅✓</span>}
+                                                    {diff>1 && !exam.revisionsPlanned && <button onClick={()=>onPlanRevisions(exam)} title={L("Ajoute des tâches de révision à J-7, J-5, J-3 et J-1","Adds review tasks on D-7, D-5, D-3 and D-1")} style={{ fontSize:10, padding:"2px 8px", borderRadius:7, border:"1px solid rgba(var(--acc),0.4)", background:"transparent", color:"rgb(var(--acc-mid))", cursor:"pointer" }}>📅 {L("Planifier les révisions","Plan reviews")}</button>}
+                                                    {exam.revisionsPlanned && diff>=0 && <span style={{ fontSize:10, color:"rgb(var(--acc-mid))" }} title={L("Tâches de révision ajoutées","Review tasks added")}>📅✓</span>}
                                                     <button onClick={()=>openEditExam(exam)} title={diff<0?L("Ajouter la note","Add grade"):L("Modifier","Edit")} style={{ background:"none", border:"none", cursor:"pointer", fontSize:11, opacity:0.6 }}>{diff<0 && exam.grade==null ? "🎯" : "✏️"}</button>
                                                 </div>
                                                 {checklist.length>0 && (
@@ -378,7 +378,7 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                             <div>
                                 <div style={{ display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6 }}>
                                     <div style={{ fontSize:11,color:t.textDim }}>{tr("course_schedule")}</div>
-                                    <button onClick={()=>setCSlots(prev=>[...prev,{id:uid(),day:0,startTime:"08:15",endTime:"10:00",type:"Cours"}])} style={{ fontSize:11,padding:"3px 9px",borderRadius:7,border:"1px dashed rgba(139,92,246,0.4)",background:"transparent",color:"#8b5cf6",cursor:"pointer" }}>{tr("add_slot")}</button>
+                                    <button onClick={()=>setCSlots(prev=>[...prev,{id:uid(),day:0,startTime:"08:15",endTime:"10:00",type:"Cours"}])} style={{ fontSize:11,padding:"3px 9px",borderRadius:7,border:"1px dashed rgba(var(--acc),0.4)",background:"transparent",color:"rgb(var(--acc))",cursor:"pointer" }}>{tr("add_slot")}</button>
                                 </div>
                                 {cSlots.map((slot,i)=>(
                                     <div key={slot.id} style={{ display:"flex",gap:5,marginBottom:5,alignItems:"center" }}>
@@ -436,7 +436,7 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                             </div>
                             {!editingExam && (
                                 <label style={{ display:"flex",alignItems:"center",gap:8,fontSize:12,color:t.textSub,cursor:"pointer" }}>
-                                    <input type="checkbox" checked={ePlanRev} onChange={e=>setEPlanRev(e.target.checked)} style={{ accentColor:"#8b5cf6" }} />
+                                    <input type="checkbox" checked={ePlanRev} onChange={e=>setEPlanRev(e.target.checked)} style={{ accentColor:"rgb(var(--acc))" }} />
                                     📅 {L("Créer des tâches de révision (J-7, J-5, J-3, J-1)","Create review tasks (D-7, D-5, D-3, D-1)")}
                                 </label>
                             )}

@@ -26,8 +26,8 @@ export function MonthView({ tasks, monthLabel, onAdd, onToggle, onRemove, s, t }
                         const task=tasks[i];
                         return (
                             <div key={i} className="fu" style={{ display:"flex", alignItems:"center", gap:12, padding:"14px 16px", borderRadius:12, background:task?(task.done?"rgba(52,211,153,0.06)":t.monthSlot):t.monthEmpty, border:`1px solid ${task?(task.done?"rgba(52,211,153,0.2)":t.monthSlotBdr):t.monthEmptyBdr}`, minHeight:54, animationDelay:`${i*0.07}s` }}>
-                                <div style={{ width:28, height:28, borderRadius:8, background:task?.done?"rgba(52,211,153,0.15)":"rgba(139,92,246,0.15)", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-                                    <span style={{ fontSize:13, fontWeight:800, color:task?.done?"#34d399":"#a78bfa" }}>{i+1}</span>
+                                <div style={{ width:28, height:28, borderRadius:8, background:task?.done?"rgba(52,211,153,0.15)":"rgba(var(--acc),0.15)", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                                    <span style={{ fontSize:13, fontWeight:800, color:task?.done?"#34d399":"rgb(var(--acc-mid))" }}>{i+1}</span>
                                 </div>
                                 {task ? (
                                     <>

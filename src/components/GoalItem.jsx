@@ -8,7 +8,7 @@ import { getTodayKey } from "../lib/utils.js";
 
 // ── GoalItem ──────────────────────────────────────────────────────────────────
 
-export function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, showPendingBadge, isDay, onAddSubtask, onToggleSubtask, onRemoveSubtask, projects, courses, t, s }) {
+export function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, showPendingBadge, isDay, onPostpone, onAddSubtask, onToggleSubtask, onRemoveSubtask, projects, courses, t, s }) {
     const [editing,     setEditing]     = useState(false);
     const [editText,    setEditText]    = useState(goal.text);
     const [showNote,    setShowNote]    = useState(false);
@@ -37,7 +37,7 @@ export function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, s
         <div
             {...dragProps}
             className="fu"
-            style={{ ...s.goalItem(goal.done), background: goal.doing&&!goal.done?"rgba(249,115,22,0.05)":"", border: goal.doing&&!goal.done?"1px solid rgba(249,115,22,0.18)":"", borderRadius: goal.doing&&!goal.done?10:undefined, outline: dragOver ? "2px dashed rgba(139,92,246,0.5)" : "none", animationDelay:`${idx*0.03}s`, opacity: goal.isBonus&&!goal.done ? 0.78 : 1 }}
+            style={{ ...s.goalItem(goal.done), background: goal.doing&&!goal.done?"rgba(249,115,22,0.05)":"", border: goal.doing&&!goal.done?"1px solid rgba(249,115,22,0.18)":"", borderRadius: goal.doing&&!goal.done?10:undefined, outline: dragOver ? "2px dashed rgba(var(--acc),0.5)" : "none", animationDelay:`${idx*0.03}s`, opacity: goal.isBonus&&!goal.done ? 0.78 : 1 }}
         >
             <div style={{ display:"flex", alignItems:"center", gap:8, padding:"7px 10px" }}>
                 <span style={{ cursor:"grab", color:t.textTiny, fontSize:13, flexShrink:0, userSelect:"none" }}>⠿</span>
@@ -72,7 +72,7 @@ export function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, s
                     onMouseLeave={e=>e.currentTarget.style.opacity=goal.isBonus?"0.9":"0.22"}>⭐</button>
                 <button title={goal.recurring ? tr("recurring_on_tip") : tr("recurring_off_tip")}
                         onClick={() => onUpdate({ recurring: !goal.recurring })}
-                        style={{ background:"none", border:"none", cursor:"pointer", fontSize:12, opacity:goal.recurring?0.9:0.2, transition:"opacity 0.15s", padding:"1px 3px", color:"#a78bfa", flexShrink:0 }}>🔄</button>
+                        style={{ background:"none", border:"none", cursor:"pointer", fontSize:12, opacity:goal.recurring?0.9:0.2, transition:"opacity 0.15s", padding:"1px 3px", color:"rgb(var(--acc-mid))", flexShrink:0 }}>🔄</button>
                 <button title={tr("note_tip")}
                         onClick={() => setShowNote(v => !v)}
                         style={{ background:"none", border:"none", cursor:"pointer", fontSize:12, opacity:(goal.note||showNote)?0.9:0.25, transition:"opacity 0.15s", padding:"1px 3px", color:showNote?"#f97316":t.textSub, flexShrink:0 }}>📝</button>
@@ -120,6 +120,11 @@ export function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, s
                 )}
                 {goal.carriedFrom && (
                     <span title={tr("tip_carried")} style={{ fontSize:9, padding:"1px 6px", borderRadius:20, background:"rgba(56,189,248,0.12)", color:"#38bdf8", border:"1px solid rgba(56,189,248,0.25)", whiteSpace:"nowrap", flexShrink:0 }}>↩</span>
+                )}
+                {onPostpone && !goal.done && (
+                    <button onClick={onPostpone} title={tr("tip_postpone")} aria-label={tr("tip_postpone")}
+                            style={{ background:"none", border:"none", cursor:"pointer", fontSize:13, color:t.textSub, opacity:0.45, padding:"1px 4px", flexShrink:0, transition:"opacity 0.15s" }}
+                            onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.45"}>→</button>
                 )}
                 <button className="db" style={s.delBtn} onClick={onRemove}>✕</button>
             </div>
@@ -222,7 +227,7 @@ export function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, s
                     {(goal.subtasks||[]).map(sub => (
                         <div key={sub.id} style={{ display:"flex", alignItems:"center", gap:7, marginBottom:5 }}>
                             <input type="checkbox" checked={sub.done} onChange={() => onToggleSubtask(sub.id)}
-                                   style={{ width:14, height:14, accentColor:"#8b5cf6", cursor:"pointer", flexShrink:0 }} />
+                                   style={{ width:14, height:14, accentColor:"rgb(var(--acc))", cursor:"pointer", flexShrink:0 }} />
                             <span style={{ flex:1, fontSize:12, color:sub.done?t.textDim:t.text, textDecoration:sub.done?"line-through":"none" }}>{sub.text}</span>
                             <button onClick={() => onRemoveSubtask(sub.id)} style={{ background:"none", border:"none", color:t.delColor, cursor:"pointer", fontSize:12, opacity:0.4, padding:"1px 3px" }}
                                     onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.4"}>✕</button>
@@ -239,7 +244,7 @@ export function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, s
                                 onBlur={()=>{ if(subText.trim()) onAddSubtask(subText); setSubText(""); setAddingSub(false); }}
                                 placeholder={tr("new_subtask_ph")} />
                             : <button onClick={()=>setAddingSub(true)}
-                                      style={{ background:"none", border:"1px dashed rgba(139,92,246,0.25)", borderRadius:7, color:"#8b5cf6", cursor:"pointer", fontSize:12, padding:"3px 10px", opacity:0.6, transition:"opacity 0.15s" }}
+                                      style={{ background:"none", border:"1px dashed rgba(var(--acc),0.25)", borderRadius:7, color:"rgb(var(--acc))", cursor:"pointer", fontSize:12, padding:"3px 10px", opacity:0.6, transition:"opacity 0.15s" }}
                                       onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.6"}>
                                 {tr("add_subtask")}
                             </button>

@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { ProgressBar, StatCard } from "./common.jsx";
+import { WellnessStats } from "./WellnessStats.jsx";
 import { CATEGORIES, CAT_ICONS, catCol } from "../lib/categories.js";
 import { DAYS_FR, SCORE_MIN_L3, SCORE_TARGET } from "../lib/constants.js";
 import { _LANG, tr } from "../lib/i18n.js";
-import { THEME } from "../lib/theme.js";
+import { accHex } from "../lib/theme.js";
 import { dateToKey, getTodayKey, getWeekLabel, localDate, pc } from "../lib/utils.js";
 
 // ── AnalyticsView ─────────────────────────────────────────────────────────────
@@ -98,10 +99,11 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
 
     return (
         <div className="fi" style={{ display:"grid", gap:18 }}>
+            <WellnessStats data={data} s={s} t={t} />
             {/* Streak stat cards */}
             <div data-statgrid style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))", gap:12 }}>
                 <StatCard label={tr("streak_lbl")} value={currentStreak === 0 ? "—" : `${currentStreak} 🔥`} color="#f59e0b" delay={0} t={t} />
-                <StatCard label={tr("best_streak")} value={bestStreak === 0 ? "—" : `${bestStreak} ⭐`} color="#8b5cf6" delay={0.05} t={t} />
+                <StatCard label={tr("best_streak")} value={bestStreak === 0 ? "—" : `${bestStreak} ⭐`} color="rgb(var(--acc))" delay={0.05} t={t} />
             </div>
 
             {/* Score journalier — coefficient analytics */}
@@ -129,7 +131,7 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                         <div style={{ padding:"14px 20px" }}>
                             <div style={{ display:"flex", gap:18, marginBottom:14, flexWrap:"wrap" }}>
                                 <div style={{ textAlign:"center" }}>
-                                    <div style={{ fontSize:22, fontWeight:800, color:"#a78bfa" }}>{avgScore}</div>
+                                    <div style={{ fontSize:22, fontWeight:800, color:"rgb(var(--acc-mid))" }}>{avgScore}</div>
                                     <div style={{ fontSize:10, color:t.textDim }}>{tr("avg_lbl")} / {scoreTarget} pts</div>
                                 </div>
                                 <div style={{ textAlign:"center" }}>
@@ -180,7 +182,7 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                                 {days14.map((d) => {
                                     const h = d.mins ? Math.max((d.mins/maxMins)*100, 6) : 0;
                                     const isToday = d.dk === getTodayKey();
-                                    const col = isToday ? "#c4b5fd" : "#8b5cf6";
+                                    const col = isToday ? accHex(t,"accHi") : accHex(t);
                                     return (
                                         <div key={d.dk} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:3, height:"100%" }}>
                                             {d.mins > 0 && <div style={{ fontSize:9, color:col, fontWeight:700, lineHeight:1 }}>{fmtTime(d.mins)}</div>}
@@ -191,7 +193,7 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                                                     boxShadow: d.mins ? `0 -2px 8px ${col}44` : "none",
                                                     opacity: isToday ? 1 : 0.75 }} />
                                             </div>
-                                            <div style={{ fontSize:8, color:isToday?"#c4b5fd":t.textTiny, fontWeight:isToday?700:400, textAlign:"center" }}>
+                                            <div style={{ fontSize:8, color:isToday?"rgb(var(--acc-hi))":t.textTiny, fontWeight:isToday?700:400, textAlign:"center" }}>
                                                 {d.label.slice(0,5)}
                                             </div>
                                         </div>
@@ -343,8 +345,8 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                             <svg viewBox={`0 0 ${W} ${H}`} style={{ width:"100%", height:H, overflow:"visible" }}>
                                 <defs>
                                     <linearGradient id="moodFill" x1="0" x2="0" y1="0" y2="1">
-                                        <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.25" />
-                                        <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
+                                        <stop offset="0%" stopColor={accHex(t)} stopOpacity="0.25" />
+                                        <stop offset="100%" stopColor={accHex(t)} stopOpacity="0" />
                                     </linearGradient>
                                 </defs>
                                 {[1,2,3,4,5].map(v => {
@@ -352,7 +354,7 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                                     return <line key={v} x1={PX} y1={y} x2={W-PX} y2={y} stroke={t.isDark?"rgba(255,255,255,0.06)":"rgba(0,0,0,0.07)"} strokeWidth={1} />;
                                 })}
                                 <path d={fill} fill="url(#moodFill)" />
-                                <path d={line} fill="none" stroke="#8b5cf6" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                                <path d={line} fill="none" stroke={accHex(t)} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                                 {pts.map((p,i) => (
                                     <g key={i}>
                                         <circle cx={p.x} cy={p.y} r={4} fill={MOOD_COL[p.v]} stroke={t.isDark?"#08080f":"#f1f5f9"} strokeWidth={2} />
@@ -407,7 +409,7 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                     { key:"q1", label:tr("qa_accomplished"), color:"#34d399" },
                     { key:"q2", label:tr("qa_worked"),       color:"#38bdf8" },
                     { key:"q3", label:tr("qa_differently"),  color:"#f97316" },
-                    { key:"q4", label:tr("qa_next"),         color:"#a78bfa" },
+                    { key:"q4", label:tr("qa_next"),         color:"rgb(var(--acc-mid))" },
                 ];
                 return (
                     <div className="gc" style={s.card}>
@@ -480,9 +482,9 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                                     const ratio    = cell.isFuture ? 0 : cell.done / cell.total;
                                     const isEmpty  = ratio === 0;
                                     const bg       = cell.isFuture ? "transparent"
-                                        : isEmpty ? (t === THEME.dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.06)")
+                                        : isEmpty ? (t.isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.06)")
                                             : ratio === 1 ? "rgba(16,185,129,1)"
-                                                : ratio < 0.5 ? `rgba(139,92,246,${0.2+ratio*0.7})`
+                                                : ratio < 0.5 ? `rgba(var(--acc),${0.2+ratio*0.7})`
                                                     : `rgba(52,211,153,${0.2+ratio*0.7})`;
                                     return (
                                         <div key={di} title={`${cell.dk}: ${cell.done}/${cell.total} ${tr("hdr_habits").toLowerCase()}`}
@@ -498,7 +500,7 @@ export function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journ
                     <div style={{ display:"flex", gap:6, alignItems:"center", marginTop:12, justifyContent:"flex-end" }}>
                         <span style={{ fontSize:10, color:t.textDim }}>{tr("less_lbl")}</span>
                         {[0,0.25,0.5,0.75,1].map(v=>(
-                            <div key={v} style={{ width:12, height:12, borderRadius:3, background:v===0?(t===THEME.dark?"rgba(255,255,255,0.04)":"rgba(0,0,0,0.06)"):v===1?"rgba(16,185,129,1)":v<0.5?`rgba(139,92,246,${0.2+v*0.7})`:`rgba(52,211,153,${0.2+v*0.7})` }} />
+                            <div key={v} style={{ width:12, height:12, borderRadius:3, background:v===0?(t.isDark?"rgba(255,255,255,0.04)":"rgba(0,0,0,0.06)"):v===1?"rgba(16,185,129,1)":v<0.5?`rgba(var(--acc),${0.2+v*0.7})`:`rgba(52,211,153,${0.2+v*0.7})` }} />
                         ))}
                         <span style={{ fontSize:10, color:t.textDim }}>{tr("more_lbl")}</span>
                     </div>

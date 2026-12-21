@@ -6,7 +6,20 @@ An all-in-one personal planning app, built with React + Vite.
 
 ## ✨ Features
 
+### 🎨 Look
+- Four themes: **Bordeaux** (liquid glass, default), **Rosé** (light), **Violet** and **Light**, picked from the round button in the header
+- Frosted glass cards with a light sweep on hover, drifting colour blobs, gentle entrance animations
+- Seasonal snow in winter (can be turned off), respects *reduce motion*
+- Fonts bundled locally (Sora, DM Sans, Fraunces italic): works offline
+
 ### 📅 Daily view
+- Greeting with your name and a **one-line quick add**: `dentiste mar 16h, 2 verres d'eau, acheter lait et œufs, resto 25 chf` creates an event, logs water, fills the shopping list and the budget in one go (plain local text parsing, FR + EN). A "Noted" card lists what was done, with **Undo**
+- **Water** glass that fills with waves and bubbles, **sleep** slider with night bars and a hint
+- **The month in stars**: a day lights up once three small things are done (tasks, habits or the water goal), with a small celebration
+- **Calendar** of timed and repeating events (weekly, weekdays, daily), "skip this day"
+- **Gentle day**: keeps only three tasks visible and moves the rest to tomorrow in one click
+- "Just for me" task pinned on top, **→ tomorrow** button on each task
+- **Year → week → today's small step**, which turns into a task
 - Tasks with categories, priorities and score coefficients
 - Configurable daily score system (×1, ×2, ×3)
 - Bonus tasks ⭐ (don't count toward the main score)
@@ -21,10 +34,14 @@ An all-in-one personal planning app, built with React + Vite.
 - Streaks 🔥 and 12-week heatmap
 - Drag & drop to reorder
 
+### 🗓️ Week
+- Seven columns with events, classes and tasks; shining days marked ★
+
 ### 📅 Month
 - Up to 3 monthly priorities
 
-### 📌 To-Do (Backlog)
+### 📌 To-Do (Backlog) & notes
+- Notes for loose thoughts (also from quick add: `note : …`)
 - Ideas to schedule for later
 - Quick scheduling to any day
 - Grouped by category, optional due date (sortable) and project link
@@ -36,6 +53,7 @@ An all-in-one personal planning app, built with React + Vite.
 - Monthly calendar with visual indicators
 - Completion charts, 90-day score, habit heatmap
 - Streaks, best day of the week, breakdown by category
+- Water & sleep over 14 days, mood after short vs good nights
 
 ### 🎓 Courses
 - Attendance tracking by week and time slot
@@ -74,6 +92,7 @@ An all-in-one personal planning app, built with React + Vite.
 | `Ctrl+Z` | Undo last deletion |
 | `1` – `9`, `0` | Navigate between tabs (`0` = Budget) |
 | `M` | Movies & Series |
+| `W` | Week |
 | `Esc` | Close modals |
 
 ---
@@ -126,6 +145,7 @@ coolplanning/
 ## 🛠 Stack
 
 - **React 19** + **Vite**
-- Vanilla CSS-in-JS (zero UI dependencies)
+- Vanilla CSS-in-JS (zero UI dependencies), theme colours exposed as CSS variables
+- Fonts via `@fontsource-variable` (bundled, no Google Fonts request)
 - Web Audio API for sounds
 - Native browser notifications

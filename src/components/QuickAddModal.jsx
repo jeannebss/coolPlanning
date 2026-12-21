@@ -37,7 +37,7 @@ export function QuickAddModal({ tab, setTab, onClose, onAddDay, onAddTodo, s, t 
                 <div style={{ display:"flex", gap:4, padding:"10px 14px", borderBottom:`1px solid ${t.divider}` }}>
                     {qaTabDefs.map(({id,label}) => (
                         <button key={id} onClick={() => setTab(id)}
-                                style={{ padding:"6px 14px", borderRadius:20, border:`1px solid ${tab===id?"rgba(139,92,246,0.5)":t.filterBdr}`, background:tab===id?t.filterActive:"transparent", color:tab===id?"#c4b5fd":t.textSub, fontSize:12, cursor:"pointer", fontWeight:tab===id?600:400 }}>
+                                style={{ padding:"6px 14px", borderRadius:20, border:`1px solid ${tab===id?"rgba(var(--acc),0.5)":t.filterBdr}`, background:tab===id?t.filterActive:"transparent", color:tab===id?"rgb(var(--acc-hi))":t.textSub, fontSize:12, cursor:"pointer", fontWeight:tab===id?600:400 }}>
                             {label}
                         </button>
                     ))}

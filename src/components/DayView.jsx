@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
+import { AgendaCard, DayHero, SleepCard, StarsCard, WaterCard, YearGoalCard } from "./DayExtras.jsx";
 import { GoalItem } from "./GoalItem.jsx";
 import { TimelineView } from "./TimelineView.jsx";
 import { CatProgressBars, GoalFilters, PresetPanel, StatCard } from "./common.jsx";
 import { CATEGORIES, CAT_ICONS, PRIORITIES, catCol, defaultCatId, priCol } from "../lib/categories.js";
 import { EXAM_TYPES, SCORE_MIN_L1, SCORE_MIN_L2, SCORE_MIN_L3, SCORE_TARGET } from "../lib/constants.js";
-import { tr } from "../lib/i18n.js";
+import { L, tr } from "../lib/i18n.js";
 import { MEAL_SLOTS } from "../lib/recipes.js";
 import { pc, relDayLabel } from "../lib/utils.js";
 
 // ── DayView ───────────────────────────────────────────────────────────────────
 
-export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, onReorder, showPresets, habits, habitsDone, habitsData, onToggleHabit, journal, onJournalChange, suggestions, onAcceptSugg, onDismissSugg, onMarkSuggDone, onAcceptAllSugg, onDismissAllSugg, weekDoneTasks, monthTasks, todoCount, todayKey, weekReview, onWeekReviewChange, onAddSubtask, onToggleSubtask, onRemoveSubtask, mood, onMoodChange, meals, onRemoveMeal, projects, courses, courseSessions, upcomingExams, settings, onUpdateSettings, onGoToMonth, s, t }) {
+export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, onReorder, showPresets, habits, habitsDone, habitsData, onToggleHabit, journal, onJournalChange, suggestions, onAcceptSugg, onDismissSugg, onMarkSuggDone, onAcceptAllSugg, onDismissAllSugg, weekDoneTasks, monthTasks, todoCount, todayKey, weekReview, onWeekReviewChange, onAddSubtask, onToggleSubtask, onRemoveSubtask, mood, onMoodChange, meals, onRemoveMeal, projects, courses, courseSessions, upcomingExams, settings, onUpdateSettings, onGoToMonth, extras, s, t }) {
+    const x = extras;
+    const [meText, setMeText] = useState("");
     const [text, setText]       = useState("");
     const [cat,  setCat]        = useState(defaultCatId);
     const [pri,  setPri]        = useState("mid");
@@ -49,7 +52,13 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
     const pct  = goals.length===0?0:Math.round(done/goals.length*100);
     const pcol = pc(pct, t);
 
+    const meGoals = goals.filter(g=>g.me);
+    // Gentle day: only the first three unfinished tasks stay visible
+    const softKeep = x.soft ? new Set(goals.filter(g=>!g.done&&!g.me&&!g.isBonus).slice(0,3).map(g=>g.id)) : null;
+    const softHidden = x.soft ? goals.filter(g=>!g.done&&!g.me&&!g.isBonus&&!softKeep.has(g.id)).length : 0;
     const filtered = goals
+        .filter(g=>!g.me)
+        .filter(g=>!softKeep||g.done||g.isBonus||softKeep.has(g.id))
         .filter(g=>filterCat==="all"||g.cat===filterCat)
         .filter(g=>filterStatus==="all"
             ||(filterStatus==="done"  ? g.done
@@ -66,6 +75,12 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
 
     return (
         <div className="fi">
+            <DayHero name={x.name} onQuickAdd={x.onQuickAdd} t={t} />
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))", gap:16, marginBottom:18, alignItems:"start" }}>
+                <WaterCard water={x.water} goal={x.waterGoal} onAdd={x.onWater} s={s} t={t} delay={200} />
+                <SleepCard sleep={x.sleep} onChange={x.onSleep} s={s} t={t} delay={260} />
+                <StarsCard data={x.data} dayKey={dayKey} todayKey={todayKey} onPickDay={x.onPickDay} s={s} t={t} delay={320} />
+            </div>
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))", gap:12, marginBottom:upcomingExams&&upcomingExams.length>0?12:22 }}>
                 <StatCard label={tr("planned_tasks")} value={goals.length}      color={t.isDark===false?"#4338ca":"#818cf8"}   delay={0}    t={t} />
                 <StatCard label={tr("done_lbl")}        value={done}              color={catCol("sport",t)} delay={0.05} t={t} />
@@ -111,7 +126,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                             <div key={sugg.id} style={{ display: "flex", alignItems: "center", gap:10, background: t.card, padding: "8px 12px", borderRadius: 10, border: `1px solid ${t.cardBdr}` }}>
                                 <span style={{ flex: 1, fontSize: 12, color: t.text }}>{sugg.text}</span>
                                 <button onClick={() => onMarkSuggDone(sugg)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 12 }} title={tr("sugg_done_title")}>✅</button>
-                                <button onClick={() => onAcceptSugg(sugg)} style={{ background: "rgba(139,92,246,0.15)", border: "none", color: "#c4b5fd", padding: "4px 8px", borderRadius: 6, fontSize: 11, cursor: "pointer" }}>{tr("sugg_import")}</button>
+                                <button onClick={() => onAcceptSugg(sugg)} style={{ background: "rgba(var(--acc),0.15)", border: "none", color: "rgb(var(--acc-hi))", padding: "4px 8px", borderRadius: 6, fontSize: 11, cursor: "pointer" }}>{tr("sugg_import")}</button>
                                 <button onClick={() => onDismissSugg(sugg.id)} style={{ background: "none", border: "none", color: t.delColor, cursor: "pointer", fontSize: 12 }}>✕</button>
                             </div>
                         ))}
@@ -122,6 +137,10 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                 <div className="gc" style={s.card}>
                     <div style={s.cardHead}>
                         <span style={s.cardTitle}>{tr("day_tasks_title")}</span>
+                        <button type="button" className="pill" aria-pressed={!!x.soft} onClick={x.onToggleSoft} title={L("Garder seulement 3 tâches aujourd'hui","Keep only three tasks today")}
+                                style={{ marginLeft:"auto", marginRight:8, fontSize:11, padding:"4px 12px", borderRadius:999, border:`1px solid ${x.soft?"transparent":t.inpBdr}`, background:x.soft?t.btn:"transparent", color:x.soft?t.btnInk:t.textSub, cursor:"pointer", fontWeight:600, flexShrink:0 }}>
+                            ☁ {L("Journée douce","Gentle day")}
+                        </button>
                         {goals.length > 0 && (() => {
                             const info = goals.length <= 3 ? { label:tr("light_day"), color:"#34d399" }
                                 : goals.length <= 6 ? { label:tr("normal_day"), color:"#38bdf8" }
@@ -148,6 +167,29 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                         <button className="bg" style={s.addBtn} onClick={()=>{ onAdd(text,cat,pri); setText(""); }}>{tr("add")}</button>
                     </div>
                     {viewMode==="list" && <GoalFilters filterStatus={filterStatus} setFS={setFS} filterCat={filterCat} setFC={setFC} t={t} />}
+                    {viewMode==="list" && x.soft && (
+                        <div className="fu" style={{ margin:"8px 14px 0", padding:"10px 14px", borderRadius:16, background:t.inp, display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", fontSize:12, color:t.textSub }}>
+                            <span style={{ flex:"1 1 200px" }}><b style={{ color:t.text }}>{L("Journée douce.","Gentle day.")}</b> {softHidden ? L(`Juste ces trois-là. ${softHidden} autre${softHidden>1?"s":""} peu${softHidden>1?"vent":"t"} attendre demain.`,`Just these three. ${softHidden} more can wait until tomorrow.`) : L("Rien d'autre ne t'attend.","Nothing else needs you.")}</span>
+                            {softHidden>0 && <button type="button" className="pill" onClick={()=>x.onMoveRest([...goals.filter(g=>!g.done&&!g.me&&!g.isBonus&&!softKeep.has(g.id)).map(g=>g.id)])} style={{ padding:"6px 12px", borderRadius:999, border:`1px solid ${t.inpBdr}`, background:t.card, color:t.text, fontSize:12, cursor:"pointer" }}>{L("Reporter le reste à demain","Move the rest to tomorrow")}</button>}
+                        </div>
+                    )}
+                    {viewMode==="list" && (
+                        <div style={{ padding:"8px 14px 0" }}>
+                            {meGoals.map(g => (
+                                <div key={g.id} className="fu" style={{ borderRadius:14, marginBottom:4, background:`linear-gradient(100deg,rgba(${t.accHi},0.16),rgba(${t.accMid},0.18))` }}>
+                                    <GoalItem goal={g} idx={goals.indexOf(g)} onToggle={()=>onToggle(g.id)} onRemove={()=>onRemove(g.id)} onUpdate={p=>onUpdate(g.id,p)} onReorder={handleReorder} onPostpone={()=>x.onPostpone(g.id)} isDay projects={projects||[]} courses={courses||[]} onAddSubtask={text=>onAddSubtask(g.id,text)} onToggleSubtask={sid=>onToggleSubtask(g.id,sid)} onRemoveSubtask={sid=>onRemoveSubtask(g.id,sid)} t={t} s={s} />
+                                </div>
+                            ))}
+                            {meGoals.length===0 && (
+                                <form onSubmit={e=>{ e.preventDefault(); if(!meText.trim()) return; x.onAddMe(meText.trim()); setMeText(""); }} style={{ display:"flex", gap:8, alignItems:"center", padding:"6px 10px", borderRadius:14, background:`linear-gradient(100deg,rgba(${t.accHi},0.10),rgba(${t.accMid},0.12))` }}>
+                                    <span aria-hidden="true" style={{ color:`rgb(${t.accMid})` }}>♡</span>
+                                    <input value={meText} onChange={e=>setMeText(e.target.value)} placeholder={L("D'abord, un moment rien que pour moi…","First, one thing just for me…")} aria-label={L("Un moment pour moi","One thing for me")}
+                                           style={{ flex:1, minWidth:0, border:"none", background:"transparent", color:t.text, fontSize:13, padding:"6px 0", boxShadow:"none" }} />
+                                    {meText.trim() && <button type="submit" style={{ border:"none", background:"none", color:`rgb(${t.accHi})`, fontWeight:700, fontSize:12, cursor:"pointer" }}>{L("Ajouter","Add")}</button>}
+                                </form>
+                            )}
+                        </div>
+                    )}
                     {viewMode==="list" ? (
                         <div style={{ padding:"6px 8px", minHeight:80, maxHeight:420, overflowY:"auto" }}>
                             {(()=>{
@@ -172,7 +214,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                                 return <>
                                     {/* Score panel */}
                                     {committedFiltered.some(g=>g.level) && (
-                                        <div style={{ margin:"6px 8px 4px", padding:"8px 12px", borderRadius:10, background:scoreOk?"rgba(52,211,153,0.06)":"rgba(139,92,246,0.05)", border:`1px solid ${scoreColor}25` }}>
+                                        <div style={{ margin:"6px 8px 4px", padding:"8px 12px", borderRadius:10, background:scoreOk?"rgba(52,211,153,0.06)":"rgba(var(--acc),0.05)", border:`1px solid ${scoreColor}25` }}>
                                             <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:4 }}>
                                                 <span style={{ fontSize:11, fontWeight:700, color:t.textSub, flex:1 }}>{tr("day_score")}</span>
                                                 {pointsOk && (
@@ -200,7 +242,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                                                     <input type="number" min="0" max="20" value={editScoreMinL1} onChange={e=>setEditScoreMinL1(e.target.value)}
                                                            style={{ ...s.input, width:44, padding:"3px 6px", fontSize:12, textAlign:"center" }} />
                                                     <button onClick={()=>{ onUpdateSettings({ scoreTarget:+editScoreTarget||scoreTarget, scoreMinL3:+editScoreMinL3, scoreMinL2:+editScoreMinL2, scoreMinL1:+editScoreMinL1 }); setShowScoreSettings(false); }}
-                                                            style={{ padding:"3px 10px", borderRadius:7, border:"none", background:"rgba(139,92,246,0.2)", color:"#c4b5fd", cursor:"pointer", fontSize:11, fontWeight:600, whiteSpace:"nowrap" }}>✓ OK</button>
+                                                            style={{ padding:"3px 10px", borderRadius:7, border:"none", background:"rgba(var(--acc),0.2)", color:"rgb(var(--acc-hi))", cursor:"pointer", fontSize:11, fontWeight:600, whiteSpace:"nowrap" }}>✓ OK</button>
                                                 </div>
                                             )}
                                             <div style={{ height:5, borderRadius:3, background:"rgba(255,255,255,0.07)", overflow:"hidden", marginBottom:5 }}>
@@ -220,7 +262,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                                         ? <div style={{textAlign:"center",color:t.textTiny,padding:"32px 0",fontSize:13}}>{tr("no_tasks_day")}</div>
                                         : <>
                                             {committedFiltered.map((g)=>(
-                                                <GoalItem key={g.id} goal={g} idx={goals.indexOf(g)} onToggle={()=>onToggle(g.id)} onRemove={()=>onRemove(g.id)} onUpdate={p=>onUpdate(g.id,p)} onReorder={handleReorder} showPendingBadge isDay onAddSubtask={text=>onAddSubtask(g.id,text)} onToggleSubtask={sid=>onToggleSubtask(g.id,sid)} onRemoveSubtask={sid=>onRemoveSubtask(g.id,sid)} projects={projects||[]} courses={courses||[]} t={t} s={s} />
+                                                <GoalItem key={g.id} goal={g} idx={goals.indexOf(g)} onToggle={()=>onToggle(g.id)} onRemove={()=>onRemove(g.id)} onUpdate={p=>onUpdate(g.id,p)} onReorder={handleReorder} showPendingBadge isDay onPostpone={()=>x.onPostpone(g.id)} onAddSubtask={text=>onAddSubtask(g.id,text)} onToggleSubtask={sid=>onToggleSubtask(g.id,sid)} onRemoveSubtask={sid=>onRemoveSubtask(g.id,sid)} projects={projects||[]} courses={courses||[]} t={t} s={s} />
                                             ))}
                                             {bonusFiltered.length>0 && (
                                                 <>
@@ -230,7 +272,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                                                         <div style={{ flex:1, height:1, background:t.divider }}/>
                                                     </div>
                                                     {bonusFiltered.map((g)=>(
-                                                        <GoalItem key={g.id} goal={g} idx={goals.indexOf(g)} onToggle={()=>onToggle(g.id)} onRemove={()=>onRemove(g.id)} onUpdate={p=>onUpdate(g.id,p)} onReorder={handleReorder} showPendingBadge isDay onAddSubtask={text=>onAddSubtask(g.id,text)} onToggleSubtask={sid=>onToggleSubtask(g.id,sid)} onRemoveSubtask={sid=>onRemoveSubtask(g.id,sid)} projects={projects||[]} courses={courses||[]} t={t} s={s} />
+                                                        <GoalItem key={g.id} goal={g} idx={goals.indexOf(g)} onToggle={()=>onToggle(g.id)} onRemove={()=>onRemove(g.id)} onUpdate={p=>onUpdate(g.id,p)} onReorder={handleReorder} showPendingBadge isDay onPostpone={()=>x.onPostpone(g.id)} onAddSubtask={text=>onAddSubtask(g.id,text)} onToggleSubtask={sid=>onToggleSubtask(g.id,sid)} onRemoveSubtask={sid=>onRemoveSubtask(g.id,sid)} projects={projects||[]} courses={courses||[]} t={t} s={s} />
                                                     ))}
                                                 </>
                                             )}
@@ -248,14 +290,18 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                 </div>
                 {showPresets && <PresetPanel habits={habits} habitsDone={habitsDone} habitsData={habitsData} dayKey={dayKey} onToggle={onToggleHabit} label={tr("preset_habits_label")} s={s} t={t} />}
             </div>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, marginTop:18, alignItems:"start" }}>
+                <AgendaCard events={x.events} dayKey={dayKey} onAdd={x.onAddEvent} onSkip={x.onSkipEvent} onDelete={x.onDeleteEvent} s={s} t={t} delay={100} />
+                <YearGoalCard goals={x.yearGoals} onChange={x.onYearGoals} onAddStep={x.onAddStep} s={s} t={t} delay={160} />
+            </div>
             {/* Feature 6: Monday planning mode */}
             {isMonday && isToday && (
-                <div className="gc" style={{ ...s.card, marginTop:18, border:"1px solid rgba(139,92,246,0.3)", background:"rgba(139,92,246,0.05)" }}>
+                <div className="gc" style={{ ...s.card, marginTop:18, border:"1px solid rgba(var(--acc),0.3)", background:"rgba(var(--acc),0.05)" }}>
                     <div style={s.cardHead}>
                         <span style={s.cardTitle}>{tr("monday_title")}</span>
                     </div>
                     <div style={{ padding:"14px 18px" }}>
-                        <div style={{ fontSize:13, color:"#c4b5fd", fontWeight:600, marginBottom:12 }}>{tr("monday_text")}</div>
+                        <div style={{ fontSize:13, color:"rgb(var(--acc-hi))", fontWeight:600, marginBottom:12 }}>{tr("monday_text")}</div>
                         <div style={{ display:"flex", gap:18, flexWrap:"wrap" }}>
                             <div style={{ display:"flex", flexDirection:"column", gap:4 }}>
                                 <div style={{ fontSize:11, color:t.textDim }}>{tr("month_prio")}</div>
@@ -278,7 +324,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                                 ))}
                             </div>
                         )}
-                        <button onClick={onGoToMonth} style={{ marginTop:14, padding:"7px 16px", borderRadius:10, border:"1px solid rgba(139,92,246,0.4)", background:"rgba(139,92,246,0.12)", color:"#c4b5fd", fontSize:12, cursor:"pointer", fontWeight:600 }}>
+                        <button onClick={onGoToMonth} style={{ marginTop:14, padding:"7px 16px", borderRadius:10, border:"1px solid rgba(var(--acc),0.4)", background:"rgba(var(--acc),0.12)", color:"rgb(var(--acc-hi))", fontSize:12, cursor:"pointer", fontWeight:600 }}>
                             {tr("go_goals")}
                         </button>
                     </div>
@@ -344,7 +390,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                                 return (
                                     <button key={v} onClick={()=>onMoodChange(mood===v?0:v)}
                                             title={tr("mood_labels")[i]}
-                                            style={{ background:mood===v?"rgba(139,92,246,0.2)":"transparent", border:`1px solid ${mood===v?"rgba(139,92,246,0.5)":"transparent"}`, borderRadius:8, padding:"2px 4px", cursor:"pointer", fontSize:15, opacity:mood===0||mood===v?1:0.35, transition:"all 0.15s" }}>
+                                            style={{ background:mood===v?"rgba(var(--acc),0.2)":"transparent", border:`1px solid ${mood===v?"rgba(var(--acc),0.5)":"transparent"}`, borderRadius:8, padding:"2px 4px", cursor:"pointer", fontSize:15, opacity:mood===0||mood===v?1:0.35, transition:"all 0.15s" }}>
                                         {em}
                                     </button>
                                 );

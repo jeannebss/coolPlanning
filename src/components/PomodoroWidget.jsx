@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tr } from "../lib/i18n.js";
 import { playTimerEnd } from "../lib/utils.js";
+import { accHex } from "../lib/theme.js";
 
 // ── PomodoroWidget ────────────────────────────────────────────────────────────
 
@@ -90,7 +91,7 @@ export function PomodoroWidget({ soundOn, onClose, onWorkComplete, doingTasks, a
     const pct    = (totalS-secs)/totalS;
     const mm     = String(Math.floor(secs/60)).padStart(2,"0");
     const ss     = String(secs%60).padStart(2,"0");
-    const col    = mode==="work"?"#8b5cf6":"#34d399";
+    const col    = mode==="work"?accHex(t):"#34d399";
     const R=38, C=2*Math.PI*R;
     const dash = C*(1-pct);
 

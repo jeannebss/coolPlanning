@@ -225,7 +225,7 @@ const I18N = {
         tip_subtasks:"Subtasks", tip_link_goal:"Link to a goal",
         tip_schedule:"Schedule at a time", tip_link_project:"Link to a project",
         tip_link_course:"Link to a course", tip_change_cat:"Change category",
-        tip_change_pri:"Change priority", tip_carried:"Carried over from previous day",
+        tip_change_pri:"Change priority", tip_carried:"Carried over from previous day", tip_postpone:"Move to tomorrow",
         tip_duration:"Duration (min):",
         tip_delete_perm:"Delete permanently (obsolete)",
         // Timeline
@@ -486,7 +486,7 @@ const I18N = {
         tip_subtasks:"Sous-tâches", tip_link_goal:"Lier à un objectif",
         tip_schedule:"Planifier à une heure", tip_link_project:"Lier à un projet",
         tip_link_course:"Lier à un cours", tip_change_cat:"Changer la catégorie",
-        tip_change_pri:"Changer la priorité", tip_carried:"Reporté du jour précédent",
+        tip_change_pri:"Changer la priorité", tip_carried:"Reporté du jour précédent", tip_postpone:"Reporter à demain",
         tip_duration:"Durée (min) :",
         tip_delete_perm:"Supprimer définitivement (obsolète)",
         no_tasks_timeline:"Aucune tâche ni cours ce jour",

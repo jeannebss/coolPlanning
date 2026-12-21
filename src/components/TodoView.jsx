@@ -24,7 +24,7 @@ function TodoItemRow({ item, i, p, isEditing, editText, setEditing, setEditText,
             draggable
             onDragStart={e => { e.dataTransfer.setData("todoId", item.id); }}
             className="fu"
-            style={{ borderRadius:10, marginBottom:4, background:t.card, border:`1px solid ${showPicker?"rgba(139,92,246,0.4)":t.cardBdr}`, animationDelay:`${i*0.03}s`, overflow:"visible" }}>
+            style={{ borderRadius:10, marginBottom:4, background:t.card, border:`1px solid ${showPicker?"rgba(var(--acc),0.4)":t.cardBdr}`, animationDelay:`${i*0.03}s`, overflow:"visible" }}>
             <div style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 10px" }}>
                 <span style={{ cursor:"grab", color:t.textTiny, fontSize:12, flexShrink:0, userSelect:"none" }}>⠿</span>
                 {!groupBy && <span style={{ fontSize:13 }}>{CAT_ICONS[item.cat]}</span>}
@@ -50,7 +50,7 @@ function TodoItemRow({ item, i, p, isEditing, editText, setEditing, setEditText,
                         style={{ background:"none", border:"none", cursor:"pointer", fontSize:12, opacity:showMore||item.dueDate||item.projectId?0.9:0.3, padding:"2px 4px" }}>⚙️</button>
                 <button
                     onClick={e => { e.stopPropagation(); setShowPicker(v => !v); setShowMore(false); }}
-                    style={{ fontSize:11, padding:"3px 9px", borderRadius:8, border:`1px solid ${showPicker?"rgba(139,92,246,0.6)":"rgba(139,92,246,0.4)"}`, background:showPicker?"rgba(139,92,246,0.2)":"rgba(139,92,246,0.1)", color:"#c4b5fd", cursor:"pointer", fontWeight:600, whiteSpace:"nowrap", flexShrink:0 }}>
+                    style={{ fontSize:11, padding:"3px 9px", borderRadius:8, border:`1px solid ${showPicker?"rgba(var(--acc),0.6)":"rgba(var(--acc),0.4)"}`, background:showPicker?"rgba(var(--acc),0.2)":"rgba(var(--acc),0.1)", color:"rgb(var(--acc-hi))", cursor:"pointer", fontWeight:600, whiteSpace:"nowrap", flexShrink:0 }}>
                     📅{showPicker ? " ▴" : " ▾"}
                 </button>
                 <button className="db" style={s.delBtn} onClick={() => onRemove(item.id)}>✕</button>
@@ -75,7 +75,7 @@ function TodoItemRow({ item, i, p, isEditing, editText, setEditing, setEditText,
                     {days7.map(({dk, label, dateStr}) => (
                         <button key={dk} onClick={() => { onScheduleToDay(item.id, dk); setShowPicker(false); }}
                                 style={{ display:"flex", flexDirection:"column", alignItems:"center", padding:"5px 9px", borderRadius:8, border:`1px solid ${t.cardBdr}`, background:t.inp, cursor:"pointer", color:t.text, fontSize:11, gap:1 }}
-                                onMouseEnter={e=>{ e.currentTarget.style.background="rgba(139,92,246,0.15)"; e.currentTarget.style.borderColor="rgba(139,92,246,0.4)"; e.currentTarget.style.color="#c4b5fd"; }}
+                                onMouseEnter={e=>{ e.currentTarget.style.background="rgba(var(--acc),0.15)"; e.currentTarget.style.borderColor="rgba(var(--acc),0.4)"; e.currentTarget.style.color="rgb(var(--acc-hi))"; }}
                                 onMouseLeave={e=>{ e.currentTarget.style.background=t.inp; e.currentTarget.style.borderColor=t.cardBdr; e.currentTarget.style.color=t.text; }}>
                             <span style={{ fontWeight:700 }}>{label}</span>
                             <span style={{ fontSize:9, color:t.textDim }}>{dateStr}</span>
@@ -119,7 +119,7 @@ export function TodoView({ items, projects = [], onAdd, onRemove, onUpdate, onSc
         <div className="fi">
             {/* Stats */}
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))", gap:12, marginBottom:22 }}>
-                <StatCard label={tr("pending_ideas")} value={items.length}                         color="#a78bfa"          delay={0}    t={t} />
+                <StatCard label={tr("pending_ideas")} value={items.length}                         color="rgb(var(--acc-mid))"          delay={0}    t={t} />
                 <StatCard label={tr("categories_count")}       value={new Set(items.map(x=>x.cat)).size}    color={t.isDark===false?"#4338ca":"#818cf8"}  delay={0.05} t={t} />
                 <StatCard label={tr("high_priority")}   value={items.filter(x=>x.priority==="high").length} color={priCol("high",t)} delay={0.1} t={t} />
                 <StatCard label={L("Échéance ≤ 7 jours","Due within 7 days")} value={dueSoon} color="#f97316" delay={0.15} t={t} />
@@ -149,7 +149,7 @@ export function TodoView({ items, projects = [], onAdd, onRemove, onUpdate, onSc
             {/* Filters + group toggle */}
             <div style={{ display:"flex", gap:5, flexWrap:"wrap", marginBottom:14, alignItems:"center" }}>
                 <button className="fp" onClick={() => setGroupBy(v => !v)}
-                        style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${groupBy?"rgba(139,92,246,0.5)":t.filterBdr}`, background:groupBy?t.filterActive:"transparent", color:groupBy?"#c4b5fd":t.textSub, fontSize:11, cursor:"pointer", fontWeight:500 }}>
+                        style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${groupBy?"rgba(var(--acc),0.5)":t.filterBdr}`, background:groupBy?t.filterActive:"transparent", color:groupBy?"rgb(var(--acc-hi))":t.textSub, fontSize:11, cursor:"pointer", fontWeight:500 }}>
                     {groupBy ? tr("by_category") : tr("list_view")}
                 </button>
                 <button className="fp" onClick={() => setSortDue(v => !v)}
@@ -158,7 +158,7 @@ export function TodoView({ items, projects = [], onAdd, onRemove, onUpdate, onSc
                 </button>
                 <span style={{ color:t.divider, margin:"0 4px", lineHeight:"26px" }}>|</span>
                 <button className="fp" onClick={() => setFC("all")}
-                        style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${filterCat==="all"?"rgba(139,92,246,0.5)":t.filterBdr}`, background:filterCat==="all"?t.filterActive:"transparent", color:filterCat==="all"?"#c4b5fd":t.textSub, fontSize:11, cursor:"pointer" }}>
+                        style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${filterCat==="all"?"rgba(var(--acc),0.5)":t.filterBdr}`, background:filterCat==="all"?t.filterActive:"transparent", color:filterCat==="all"?"rgb(var(--acc-hi))":t.textSub, fontSize:11, cursor:"pointer" }}>
                     {tr("all_lbl")}
                 </button>
                 {CATEGORIES.map(c => {

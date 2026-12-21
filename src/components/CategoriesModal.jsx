@@ -25,7 +25,7 @@ function CategoryListEditor({ title, items, setItems, usage, s, t }) {
                 </div>
             ))}
             <button onClick={()=>setItems([...items, { id:"c_" + uid(), icon:"🏷️", label:L("Nouvelle catégorie","New category"), color:"#94a3b8" }])}
-                    style={{ justifySelf:"start", fontSize:12, color:"#a78bfa", background:"none", border:"1px dashed rgba(167,139,250,0.5)", borderRadius:8, padding:"5px 12px", cursor:"pointer" }}>
+                    style={{ justifySelf:"start", fontSize:12, color:"rgb(var(--acc-mid))", background:"none", border:"1px dashed rgba(167,139,250,0.5)", borderRadius:8, padding:"5px 12px", cursor:"pointer" }}>
                 + {L("Ajouter","Add")}
             </button>
         </div>

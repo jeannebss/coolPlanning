@@ -99,7 +99,7 @@ export function TimelineView({ goals, courseSessions, projects, meals = [], dayK
                         const proj = projects?.find(p=>p.id===g.projectId);
                         return (
                             <div key={g.id} onClick={()=>onToggleGoal(g.id)} style={{ display:"flex", alignItems:"center", gap:8, padding:"6px 10px", borderRadius:8, background:g.done?"rgba(52,211,153,0.06)":"rgba(255,255,255,0.02)", border:`1px solid ${g.done?"rgba(52,211,153,0.2)":t.cardBdr}`, marginBottom:4, cursor:"pointer", transition:"background 0.15s" }}
-                                 onMouseEnter={e=>e.currentTarget.style.background=g.done?"rgba(52,211,153,0.1)":"rgba(139,92,246,0.06)"} onMouseLeave={e=>e.currentTarget.style.background=g.done?"rgba(52,211,153,0.06)":"rgba(255,255,255,0.02)"}>
+                                 onMouseEnter={e=>e.currentTarget.style.background=g.done?"rgba(52,211,153,0.1)":"rgba(var(--acc),0.06)"} onMouseLeave={e=>e.currentTarget.style.background=g.done?"rgba(52,211,153,0.06)":"rgba(255,255,255,0.02)"}>
                                 <div style={{ width:10, height:10, borderRadius:2, border:`2px solid ${g.done?"#34d399":col}`, background:g.done?"#34d399":"transparent", flexShrink:0 }} />
                                 <span style={{ flex:1, fontSize:12, color:g.done?t.textDim:t.text, textDecoration:g.done?"line-through":"none" }}>{CAT_ICONS[g.cat]} {g.text}</span>
                                 {proj && <span style={{ fontSize:9, color:proj.color }}>{proj.emoji} {proj.name.slice(0,12)}</span>}

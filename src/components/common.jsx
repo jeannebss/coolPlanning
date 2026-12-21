@@ -45,12 +45,12 @@ export function GoalFilters({ filterStatus, setFS, filterCat, setFC, t }) {
     return (
         <div style={{ padding:"9px 14px", borderBottom:`1px solid ${t.divider}`, display:"flex", gap:5, flexWrap:"wrap" }}>
             {["all","doing","todo","done"].map(f=>(
-                <button key={f} className="fp" style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${filterStatus===f?(f==="doing"?"rgba(249,115,22,0.5)":"rgba(139,92,246,0.5)"):t.filterBdr}`, background:filterStatus===f?(f==="doing"?"rgba(249,115,22,0.12)":t.filterActive):"transparent", color:filterStatus===f?(f==="doing"?"#f97316":"#c4b5fd"):t.textSub, fontSize:11, cursor:"pointer" }} onClick={()=>setFS(f)}>
+                <button key={f} className="fp" style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${filterStatus===f?(f==="doing"?"rgba(249,115,22,0.5)":"rgba(var(--acc),0.5)"):t.filterBdr}`, background:filterStatus===f?(f==="doing"?"rgba(249,115,22,0.12)":t.filterActive):"transparent", color:filterStatus===f?(f==="doing"?"#f97316":"rgb(var(--acc-hi))"):t.textSub, fontSize:11, cursor:"pointer" }} onClick={()=>setFS(f)}>
                     {f==="all"?tr("f_all"):f==="doing"?tr("f_doing"):f==="todo"?tr("f_todo"):tr("f_done")}
                 </button>
             ))}
             <span style={{ color:t.divider, margin:"0 4px", lineHeight:"26px" }}>|</span>
-            <button className="fp" style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${filterCat==="all"?"rgba(139,92,246,0.5)":t.filterBdr}`, background:filterCat==="all"?t.filterActive:"transparent", color:filterCat==="all"?"#c4b5fd":t.textSub, fontSize:11, cursor:"pointer" }} onClick={()=>setFC("all")}>{tr("all_cats_lbl")}</button>
+            <button className="fp" style={{ padding:"4px 12px", borderRadius:20, border:`1px solid ${filterCat==="all"?"rgba(var(--acc),0.5)":t.filterBdr}`, background:filterCat==="all"?t.filterActive:"transparent", color:filterCat==="all"?"rgb(var(--acc-hi))":t.textSub, fontSize:11, cursor:"pointer" }} onClick={()=>setFC("all")}>{tr("all_cats_lbl")}</button>
             {CATEGORIES.map(c=>{ const cc=catCol(c.id,t); return (
                 <button key={c.id} className="fp" style={{ padding:"4px 10px", borderRadius:20, border:`1px solid ${filterCat===c.id?cc+"bb":t.filterBdr}`, background:filterCat===c.id?cc+"22":"transparent", color:filterCat===c.id?cc:t.textSub, fontSize:11, cursor:"pointer" }} onClick={()=>setFC(c.id)}>{CAT_ICONS[c.id]}</button>
             );})}

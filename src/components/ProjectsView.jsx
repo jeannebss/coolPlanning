@@ -109,7 +109,7 @@ export function ProjectsView({ projects, data, onAddProject, onUpdateProject, on
                     {archived.map(p=>(
                         <div key={p.id} style={{ display:"flex",alignItems:"center",gap:10,padding:"8px 14px",borderRadius:10,border:`1px solid ${t.cardBdr}`,background:t.card,opacity:0.6,marginBottom:5 }}>
                             <span>{p.emoji}</span><span style={{ flex:1,fontSize:12,color:t.textSub }}>{p.name}</span>
-                            <button onClick={()=>onUpdateProject(p.id,{archived:false})} style={{ fontSize:11,color:"#8b5cf6",background:"none",border:"1px solid rgba(139,92,246,0.3)",borderRadius:6,padding:"2px 8px",cursor:"pointer" }}>{tr("restore_btn")}</button>
+                            <button onClick={()=>onUpdateProject(p.id,{archived:false})} style={{ fontSize:11,color:"rgb(var(--acc))",background:"none",border:"1px solid rgba(var(--acc),0.3)",borderRadius:6,padding:"2px 8px",cursor:"pointer" }}>{tr("restore_btn")}</button>
                             <button onClick={()=>onDeleteProject(p.id)} className="db" style={s.delBtn}>✕</button>
                         </div>
                     ))}
