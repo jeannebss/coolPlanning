@@ -25,3 +25,5 @@ dist-ssr
 
 # Local data
 coolplanning-data.json
+coolplanning-data.json.tmp
+backups/

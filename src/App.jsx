@@ -75,7 +75,7 @@ const I18N = {
         monday_title:"🗓 Week planning",
         monday_text:"It's Monday — take 5 minutes to plan your week!",
         month_prio:"Month priorities", week_goals:"Week goals", backlog:"Backlog",
-        go_goals:"Go to goals →",
+        go_goals:"See month priorities →",
         monday_accomplished:"accomplished",
         // Habits
         this_week_stat:"This week", success_rate:"Success rate",
@@ -280,6 +280,18 @@ const I18N = {
         timetable_week:"Wk.", timetable_date:"Date",
         // Projects count
         proj_active_sg:"active project", proj_active_pl:"active projects",
+        // Save status / header
+        save_pending:"Saved locally · file pending", save_saving:"Saving to file…",
+        save_saved:"Saved (local + file)", save_error:"⚠ Saved locally only (file unreachable)",
+        save_force:"💾 Force", tip_search:"Search (/)", tip_sound_on:"Sound on", tip_sound_off:"Sound off",
+        tip_export_json:"Export JSON", tip_export_csv:"Export CSV", tip_export_pdf:"Export PDF", tip_import_json:"Import JSON",
+        hdr_budget:"Study budget",
+        notif_journal_body:"You haven't written in your journal today yet!",
+        notif_review_body:"It's Sunday! Take 5 min for your weekly wrap-up.",
+        no_lbl:"No", meals_today:"🍽️ Today's meals", month_prio_ph:"Priority #{n}…",
+        unscheduled_lbl:"Unscheduled", up_to_date:"Up to date ✓",
+        pomo_notif_break_title:"⏱ Break!", pomo_notif_break_body:"25 min of focus done. Take a 5 min break!",
+        pomo_notif_work_title:"💪 Back to work!", pomo_notif_work_body:"Break is over. Let's go!",
     },
     fr: {
         cat_pro:"Travail", cat_perso:"Personnel", cat_sport:"Sport",
@@ -337,7 +349,7 @@ const I18N = {
         monday_title:"🗓 Planification de la semaine",
         monday_text:"C'est lundi — prends 5 minutes pour organiser ta semaine !",
         month_prio:"Priorités du mois", week_goals:"Objectifs semaine", backlog:"Backlog To-Do",
-        go_goals:"Aller aux objectifs →",
+        go_goals:"Voir les priorités du mois →",
         monday_accomplished:"accomplie(s)",
         this_week_stat:"Cette semaine", success_rate:"Réussite",
         weekly_habits_title:"🗓 Hebdomadaires", daily_habits_title:"📅 Quotidiennes",
@@ -516,6 +528,17 @@ const I18N = {
         ects_lbl:"ECTS", weeks_short:"sem.",
         timetable_week:"Sem.", timetable_date:"Date",
         proj_active_sg:"projet actif", proj_active_pl:"projets actifs",
+        save_pending:"Sauvegardé en local · fichier en attente", save_saving:"Envoi au fichier…",
+        save_saved:"Sauvegardé (local + fichier)", save_error:"⚠ Sauvegardé en local seulement (fichier injoignable)",
+        save_force:"💾 Forcer", tip_search:"Rechercher (/)", tip_sound_on:"Son activé", tip_sound_off:"Son désactivé",
+        tip_export_json:"Exporter JSON", tip_export_csv:"Exporter CSV", tip_export_pdf:"Exporter PDF", tip_import_json:"Importer JSON",
+        hdr_budget:"Budget Études",
+        notif_journal_body:"Tu n'as pas encore écrit dans ton journal aujourd'hui !",
+        notif_review_body:"C'est dimanche ! Prends 5 min pour ton bilan.",
+        no_lbl:"Non", meals_today:"🍽️ Repas du jour", month_prio_ph:"Priorité n°{n}…",
+        unscheduled_lbl:"Non planifiées", up_to_date:"À jour ✓",
+        pomo_notif_break_title:"⏱ Pause !", pomo_notif_break_body:"25 min de focus terminées. Pause de 5 min !",
+        pomo_notif_work_title:"💪 Au travail !", pomo_notif_work_body:"La pause est finie. C'est reparti !",
     },
 };
 
@@ -563,6 +586,8 @@ const EXAM_TYPES = _LANG === "fr"
 const COURSE_COLORS = ["#818cf8","#f472b6","#34d399","#f97316","#38bdf8","#a78bfa","#fb923c","#4ade80","#60a5fa","#c084fc","#fbbf24","#2dd4bf"];
 const TIMETABLE_TYPES = tr("slot_types_arr");
 const LEVEL_COLORS = { 1:"#34d399", 2:"#f97316", 3:"#f87171" };
+// Keyboard shortcuts → tab id (also displayed in the sidebar)
+const TAB_SHORTCUTS = { "1":"day", "2":"month", "3":"habits", "4":"todo", "5":"history", "6":"analytics", "7":"recipes", "8":"cours", "9":"projets", "0":"budget", "m":"movies" };
 const SCORE_TARGET = 8;
 const SCORE_MIN_L3 = 2;
 const SCORE_MIN_L2 = 0;
@@ -704,6 +729,10 @@ function tSlot(type) {
 
 
 function localDate(isoStr) { return new Date(isoStr + "T12:00:00"); }
+// "today" / "tomorrow" / "in 3d" / "overdue" for a difference in days
+function relDayLabel(diff) {
+    return diff < 0 ? tr("course_overdue") : diff === 0 ? tr("course_today") : diff === 1 ? tr("course_tomorrow") : `${tr("course_in")} ${diff}${tr("course_days")}`;
+}
 function dateToKey(d) { return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
 function getWeekKey(d = new Date()) {
     const day = d.getDay() || 7;
@@ -732,20 +761,56 @@ const SCHEMA_VERSION = 1;
 // else means the persisted JSON was corrupted or came from an unrelated file.
 function isValidAppData(d) { return d !== null && typeof d === "object" && !Array.isArray(d); }
 
+const LS_KEY = "goalsAppV2";
+
 function load() {
     try {
-        const parsed = JSON.parse(localStorage.getItem("goalsAppV2") || "{}");
+        const parsed = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
         return isValidAppData(parsed) ? parsed : {};
     } catch { return {}; }
 }
+// Every saved copy carries _savedAt so that, at startup, the most recent copy
+// (local or file) wins.
+function stampData(d) { return { ...d, _savedAt: Date.now(), _schemaVersion: SCHEMA_VERSION }; }
+// Local write is synchronous and immediate: nothing is lost if the tab/session closes.
+function writeLocal(d) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(d)); return true; } catch { return false; }
+}
+// Remote write uses fetch (sendBeacon silently fails above ~64 KB). Resolves to true/false.
+function sendRemote(d) {
+    return fetch("/api/save", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(d) })
+        .then(r => r.ok).catch(() => false);
+}
+// Stamp + save locally + send to file. Returns the stamped data (use it for setData).
 function save(d) {
-    try { localStorage.setItem("goalsAppV2", JSON.stringify(d)); } catch { /* storage unavailable/full, ignore */ }
-    if (navigator.sendBeacon) {
-        const blob = new Blob([JSON.stringify(d)], { type: "application/json" });
-        navigator.sendBeacon("/api/save", blob);
-    } else {
-        fetch("/api/save", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(d) }).catch(()=>{});
+    const stamped = stampData(d);
+    writeLocal(stamped);
+    sendRemote(stamped);
+    return stamped;
+}
+// Migrations applied to any data loaded from storage / file / import.
+function migrateData(d) {
+    if (!isValidAppData(d)) return d;
+    // Course progress used to be stored by slot position (array) → now by slot id (object),
+    // so deleting/reordering a slot no longer shifts the checkmarks.
+    if (d.courseProgress && Array.isArray(d.courses)) {
+        let changed = false;
+        const cp = { ...d.courseProgress };
+        for (const course of d.courses) {
+            const weeks = cp[course.id];
+            if (!weeks) continue;
+            const nw = { ...weeks };
+            for (const [wk, prog] of Object.entries(weeks)) {
+                if (!Array.isArray(prog)) continue;
+                const obj = {};
+                (course.timetable || []).forEach((slot, i) => { if (prog[i]) obj[slot.id] = true; });
+                nw[wk] = obj; changed = true;
+            }
+            cp[course.id] = nw;
+        }
+        if (changed) d = { ...d, courseProgress: cp };
     }
+    return d;
 }
 async function loadFromFile() {
     try {
@@ -966,7 +1031,7 @@ function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, showPend
                 )}
                 {pendingDays >= 2 && (
                     <span title={tr("pending_since").replace("{n}",pendingDays).replace("{s}",pendingDays>1?"s":"")} style={{ fontSize:9, padding:"2px 6px", borderRadius:20, background:"rgba(249,115,22,0.12)", color:"#f97316", border:"1px solid rgba(249,115,22,0.25)", fontWeight:600, whiteSpace:"nowrap", flexShrink:0 }}>
-            {pendingDays}j
+            {pendingDays}{tr("course_days")}
           </span>
                 )}
                 {goal.carriedFrom && (
@@ -1105,22 +1170,25 @@ function GoalItem({ goal, idx, onToggle, onRemove, onUpdate, onReorder, showPend
 // ── App ───────────────────────────────────────────────────────────────────────
 
 export default function App() {
-    const [data, setData] = useState(load);
+    const [data, setData] = useState(() => migrateData(load()));
     const [fileLoaded, setFileLoaded] = useState(false);
     useEffect(() => {
         loadFromFile().then(fileData => {
-            const localRaw = localStorage.getItem("goalsAppV2");
             let localData = null;
-            try { const parsed = localRaw ? JSON.parse(localRaw) : null; localData = isValidAppData(parsed) ? parsed : null; } catch { /* corrupted local data, ignore */ }
+            try { const parsed = JSON.parse(localStorage.getItem(LS_KEY) || "null"); localData = isValidAppData(parsed) ? parsed : null; } catch { /* corrupted local data, ignore */ }
 
             const fileTs  = fileData?._savedAt  || 0;
             const localTs = localData?._savedAt || 0;
 
-            const best = fileTs >= localTs ? fileData : localData;
-
-            if (best) {
-                setData(best);
-                localStorage.setItem("goalsAppV2", JSON.stringify(best));
+            // The local copy is the reference: it is always shown when it exists.
+            // The file is only a fallback (empty browser storage) and a backup.
+            if (localData) {
+                // The file is behind (e.g. session closed before the upload finished) → catch it up.
+                if (localTs !== fileTs) sendRemote(localData);
+            } else if (fileData) {
+                const migrated = migrateData(fileData);
+                setData(migrated);
+                writeLocal(migrated);
             }
             setFileLoaded(true);
         });
@@ -1164,27 +1232,26 @@ const [saveStatus, setSaveStatus] = useState("saved");
 const saveTimerRef = useRef(null);
 
 const persist = nd => {
-    const ndWithTs = { ...nd, _savedAt: Date.now(), _schemaVersion: SCHEMA_VERSION };
-    setData(ndWithTs);
-    setSaveStatus("pending");
+    const stamped = stampData(nd);
+    setData(stamped);
+    dataRef.current = stamped;
+    // Local copy immediately — never wait for the network.
+    const localOk = writeLocal(stamped);
+    setSaveStatus(localOk ? "pending" : "error");
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(async () => {
         setSaveStatus("saving");
-        try {
-            const body = JSON.stringify(nd);
-            try { localStorage.setItem("goalsAppV2", body); } catch { /* storage unavailable/full, ignore */ }
-            const ok = navigator.sendBeacon
-                ? navigator.sendBeacon("/api/save", new Blob([body], { type:"application/json" }))
-                : await fetch("/api/save", { method:"POST", headers:{"Content-Type":"application/json"}, body }).then(r=>r.ok);
-            setSaveStatus(ok !== false ? "saved" : "error");
-        } catch { setSaveStatus("error"); }
+        const ok = await sendRemote(dataRef.current);
+        setSaveStatus(ok ? "saved" : "error");
     }, 800);
 };
 
 useEffect(() => {
     const handle = () => {
-        const body = JSON.stringify(dataRef.current);
-        navigator.sendBeacon?.("/api/save", new Blob([body], { type:"application/json" }));
+        writeLocal(dataRef.current);
+        // Best effort only (sendBeacon is size-limited); the local copy is already up to date
+        // and is pushed to the file at the next startup if it is newer.
+        navigator.sendBeacon?.("/api/save", new Blob([JSON.stringify(dataRef.current)], { type:"application/json" }));
     };
     window.addEventListener("beforeunload", handle);
     return () => window.removeEventListener("beforeunload", handle);
@@ -1199,11 +1266,9 @@ const hasDoingTask = useMemo(
     const getDayGoals     = dk      => data.days?.[dk]?.goals || [];
     const setDayGoals     = (dk,gs) => persist({ ...data, days:{ ...data.days, [dk]:{ ...data.days?.[dk], goals:gs } } });
     const getDayJournal      = dk      => data.journal?.[dk] || "";
-    const setDayJournal = (dk,tx) => {
-    const nd = { ...dataRef.current, journal:{ ...dataRef.current.journal, [dk]:tx } };
-        setData(nd);
-        save(nd);
-    };
+    // Save immediately (bypasses the persist debounce) from the freshest data.
+    const commitData = nd => { const stamped = save(nd); dataRef.current = stamped; setData(stamped); };
+    const setDayJournal = (dk,tx) => commitData({ ...dataRef.current, journal:{ ...dataRef.current.journal, [dk]:tx } });
     const getDayMood         = dk      => data.moods?.[dk] || 0;
     const setDayMood         = (dk,v)  => persist({ ...data, moods:{ ...data.moods, [dk]:v } });
     const logPomodoro = (mins, linkedTaskId) => {
@@ -1237,18 +1302,30 @@ const hasDoingTask = useMemo(
         if (filtered.length === 0) delete next[dk]; else next[dk] = filtered;
         persist({ ...data, pomodoro:next });
     };
+    // Delete an item from a top-level list with an "Undo" toast (re-inserted at the same place).
+    const removeWithUndo = (key, id, label) => {
+        const list = data[key] || [];
+        const idx = list.findIndex(x => x.id === id); if (idx < 0) return;
+        const item = list[idx];
+        persist({ ...data, [key]: list.filter(x => x.id !== id) });
+        triggerUndo(() => {
+            const d = dataRef.current; const cur = [...(d[key] || [])];
+            cur.splice(Math.min(idx, cur.length), 0, item);
+            commitData({ ...d, [key]: cur });
+        }, `"${label(item)}" ${tr("deleted")}`);
+    };
     // ── Recipes ──
     const getRecipes    = ()        => data.recipes || [];
     const addRecipe     = r         => persist({ ...data, recipes: [...getRecipes(), r] });
     const updateRecipe  = (id,patch)=> persist({ ...data, recipes: getRecipes().map(r=>r.id===id?{...r,...patch}:r) });
-    const deleteRecipe  = id        => persist({ ...data, recipes: getRecipes().filter(r=>r.id!==id) });
+    const deleteRecipe  = id        => removeWithUndo("recipes", id, r => r.name);
     const getMeals      = dk        => data.meals?.[dk] || [];
     const addMeal       = (dk,entry)=> persist({ ...data, meals:{ ...data.meals, [dk]:[...getMeals(dk),entry] } });
     const removeMeal    = (dk,id)   => persist({ ...data, meals:{ ...data.meals, [dk]:getMeals(dk).filter(m=>m.id!==id) } });
     // ── Movies & Series ──
     const getMovies      = ()        => data.movies || [];
     const addMovie       = (title,type="movie") => { if (!title.trim()) return; persist({ ...data, movies:[...getMovies(), { id:uid(), title:title.trim(), type, done:false, addedAt:getTodayKey() }] }); };
-    const removeMovie    = id        => persist({ ...data, movies: getMovies().filter(m=>m.id!==id) });
+    const removeMovie    = id        => removeWithUndo("movies", id, m => m.title);
     const toggleMovieSeen = id       => persist({ ...data, movies: getMovies().map(m=>m.id===id ? { ...m, done:!m.done, seenAt: !m.done ? getTodayKey() : null } : m) });
     const reorderMovies  = (from,to) => { const arr=[...getMovies()]; const [item]=arr.splice(from,1); arr.splice(to,0,item); persist({ ...data, movies:arr }); };
     const updateMovie    = (id,patch)=> persist({ ...data, movies: getMovies().map(m=>m.id===id?{...m,...patch}:m) });
@@ -1272,22 +1349,24 @@ const hasDoingTask = useMemo(
     const getCourses        = ()          => data.courses || [];
     const addCourse         = c           => persist({ ...data, courses: [...getCourses(), c] });
     const updateCourse      = (id,patch)  => persist({ ...data, courses: getCourses().map(c=>c.id===id?{...c,...patch}:c) });
-    const deleteCourse      = id          => persist({ ...data, courses: getCourses().filter(c=>c.id!==id) });
-    const toggleCourseSession = (cid,wk,idx) => {
-        const arr = [...(data.courseProgress?.[cid]?.[String(wk)] || [])];
-        arr[idx] = !arr[idx];
-        persist({ ...data, courseProgress: { ...data.courseProgress, [cid]: { ...data.courseProgress?.[cid], [String(wk)]: arr } } });
+    const deleteCourse      = id          => removeWithUndo("courses", id, c => c.name);
+    // Progress is stored per slot id: courseProgress[courseId][weekNum][slotId] = true
+    const toggleCourseSession = (cid,wk,slotId) => {
+        const prev = data.courseProgress?.[cid]?.[String(wk)];
+        const obj = prev && !Array.isArray(prev) ? { ...prev } : {};
+        if (obj[slotId]) delete obj[slotId]; else obj[slotId] = true;
+        persist({ ...data, courseProgress: { ...data.courseProgress, [cid]: { ...data.courseProgress?.[cid], [String(wk)]: obj } } });
     };
     // ── Exams ──
     const getExams          = ()          => data.exams || [];
     const addExam           = e           => persist({ ...data, exams: [...getExams(), e] });
-    const deleteExam        = id          => persist({ ...data, exams: getExams().filter(e=>e.id!==id) });
+    const deleteExam        = id          => removeWithUndo("exams", id, e => e.name);
     const updateExam        = (id,patch)  => persist({ ...data, exams: getExams().map(e=>e.id===id?{...e,...patch}:e) });
     // ── Projects ──
     const getProjects       = ()          => data.projects || [];
     const addProject        = p           => persist({ ...data, projects: [...getProjects(), p] });
     const updateProject     = (id,patch)  => persist({ ...data, projects: getProjects().map(p=>p.id===id?{...p,...patch}:p) });
-    const deleteProject     = id          => persist({ ...data, projects: getProjects().filter(p=>p.id!==id) });
+    const deleteProject     = id          => removeWithUndo("projects", id, p => p.name);
     // ── Course sessions for a given day ──
     const getCourseSessions = (dk) => {
         if (!dk) return [];
@@ -1303,8 +1382,8 @@ const hasDoingTask = useMemo(
                 const diffDays = Math.floor((d - start) / 86400000);
                 const weekNum = Math.floor(diffDays / 7) + 1;
                 if (weekNum < 1 || weekNum > (course.totalWeeks || 14)) continue;
-                const prog = data.courseProgress?.[course.id]?.[String(weekNum)] || [];
-                sessions.push({ courseId:course.id, courseName:course.name, courseColor:course.color, courseEmoji:course.emoji, slotIdx:si, slotId:slot.id, weekNum, startTime:slot.startTime, endTime:slot.endTime, type:slot.type, done:!!prog[si] });
+                const prog = data.courseProgress?.[course.id]?.[String(weekNum)] || {};
+                sessions.push({ courseId:course.id, courseName:course.name, courseColor:course.color, courseEmoji:course.emoji, slotIdx:si, slotId:slot.id, weekNum, startTime:slot.startTime, endTime:slot.endTime, type:slot.type, done:!!prog[slot.id] });
             }
         }
         return sessions.sort((a,b)=>a.startTime.localeCompare(b.startTime));
@@ -1415,8 +1494,7 @@ const hasDoingTask = useMemo(
             }
         };
 
-        save(nd);
-        setData(nd);
+        commitData(nd);
     }, [fileLoaded]); // S'exécute une fois au chargement
 
 
@@ -1454,7 +1532,7 @@ const hasDoingTask = useMemo(
                 if (filtered.length !== (dv.goals||[]).length) updatedDays[otherDk] = { ...dv, goals: filtered };
             });
             const nd = { ...d, days: updatedDays };
-            save(nd); setData(nd);
+            commitData(nd);
         } else {
             setDayGoals(dk, updated);
         }
@@ -1463,7 +1541,7 @@ const hasDoingTask = useMemo(
         const g = getDayGoals(dk).find(x => x.id === id);
         const snap = getDayGoals(dk);
         setDayGoals(dk, snap.filter(x => x.id !== id));
-        triggerUndo(() => setData(d => { const nd={...d,days:{...d.days,[dk]:{...d.days?.[dk],goals:[...(d.days?.[dk]?.goals||[]),g]}}}; save(nd); return nd; }), `"${g?.text}" supprimé`);
+        triggerUndo(() => { const d = dataRef.current; commitData({...d,days:{...d.days,[dk]:{...d.days?.[dk],goals:[...(d.days?.[dk]?.goals||[]),g]}}}); }, `"${g?.text}" ${tr("deleted")}`);
     };
     const updateDayGoal  = (dk,id,patch) => setDayGoals(dk, getDayGoals(dk).map(g => g.id===id ? {...g,...patch} : g));
     const addDayGoalSubtask = (dk, goalId, text) => {
@@ -1492,7 +1570,7 @@ const hasDoingTask = useMemo(
     const getTodoItems   = ()       => data.todo || [];
     const setTodoItems   = items    => persist({ ...data, todo: items });
     const addTodoItem    = (text, cat, pri) => { if (!text.trim()) return; setTodoItems([...getTodoItems(), { id:uid(), text:text.trim(), cat, priority:pri, createdAt:getTodayKey() }]); };
-    const removeTodoItem = id       => { const snap=getTodoItems(); setTodoItems(snap.filter(x=>x.id!==id)); triggerUndo(()=>setData(d=>{ const nd={...d,todo:[...(d.todo||[]),snap.find(x=>x.id===id)].filter(Boolean)}; save(nd); return nd; }),`"${snap.find(x=>x.id===id)?.text}" supprimé`); };
+    const removeTodoItem = id       => { const snap=getTodoItems(); setTodoItems(snap.filter(x=>x.id!==id)); triggerUndo(()=>{ const d=dataRef.current; commitData({...d,todo:[...(d.todo||[]),snap.find(x=>x.id===id)].filter(Boolean)}); },`"${snap.find(x=>x.id===id)?.text}" ${tr("deleted")}`); };
     const updateTodoItem = (id, patch) => setTodoItems(getTodoItems().map(x=>x.id===id?{...x,...patch}:x));
     const scheduleTodoToDay = (id, dk) => {
         const item = getTodoItems().find(x=>x.id===id);
@@ -1519,10 +1597,18 @@ const hasDoingTask = useMemo(
         const id = "wh_" + uid();
         persist({ ...data, habits:{ ...data.habits, weeklyList:[...list,{ id, text, icon }] } });
     };
-    const removeWeeklyHabit = id => {
-        const list = getWeeklyHabitsList().filter(h=>h.id!==id);
-        persist({ ...data, habits:{ ...data.habits, weeklyList:list } });
+    const removeHabitWithUndo = (listKey, defaults, id) => {
+        const list = data.habits?.[listKey] ?? defaults;
+        const idx = list.findIndex(h => h.id === id); if (idx < 0) return;
+        const item = list[idx];
+        persist({ ...data, habits:{ ...data.habits, [listKey]:list.filter(h=>h.id!==id) } });
+        triggerUndo(() => {
+            const d = dataRef.current; const cur = [...(d.habits?.[listKey] ?? defaults)];
+            cur.splice(Math.min(idx, cur.length), 0, item);
+            commitData({ ...d, habits:{ ...d.habits, [listKey]:cur } });
+        }, `"${item.text}" ${tr("deleted")}`);
     };
+    const removeWeeklyHabit = id => removeHabitWithUndo("weeklyList", WEEKLY_HABITS, id);
     const updateWeeklyHabit = (id, patch) => {
         const list = getWeeklyHabitsList().map(h=>h.id===id?{...h,...patch}:h);
         persist({ ...data, habits:{ ...data.habits, weeklyList:list } });
@@ -1532,17 +1618,13 @@ const hasDoingTask = useMemo(
         const [item] = list.splice(from,1); list.splice(to,0,item);
         persist({ ...data, habits:{ ...data.habits, weeklyList:list } });
     };
-    const resetWeeklyHabits = () => persist({ ...data, habits:{ ...data.habits, weeklyList:WEEKLY_HABITS } });
 
     const addDailyHabit = (text, icon) => {
         const list = getDailyHabitsList();
         const id = "dh_" + uid();
         persist({ ...data, habits:{ ...data.habits, dailyList:[...list,{ id, text, icon }] } });
     };
-    const removeDailyHabit = id => {
-        const list = getDailyHabitsList().filter(h=>h.id!==id);
-        persist({ ...data, habits:{ ...data.habits, dailyList:list } });
-    };
+    const removeDailyHabit = id => removeHabitWithUndo("dailyList", DAILY_HABITS, id);
     const updateDailyHabit = (id, patch) => {
         const list = getDailyHabitsList().map(h=>h.id===id?{...h,...patch}:h);
         persist({ ...data, habits:{ ...data.habits, dailyList:list } });
@@ -1552,7 +1634,6 @@ const hasDoingTask = useMemo(
         const [item] = list.splice(from,1); list.splice(to,0,item);
         persist({ ...data, habits:{ ...data.habits, dailyList:list } });
     };
-    const resetDailyHabits = () => persist({ ...data, habits:{ ...data.habits, dailyList:DAILY_HABITS } });
 
     // ── Notifications ──
     useEffect(() => {
@@ -1565,14 +1646,14 @@ const hasDoingTask = useMemo(
                 const flag = `notif_journal_${dk}`;
                 if (!(data.journal?.[dk]||"").trim() && !sessionStorage.getItem(flag)) {
                     sessionStorage.setItem(flag, "1");
-                    new Notification("📝 Journal du jour", { body:"Tu n'as pas encore écrit dans ton journal aujourd'hui !" });
+                    new Notification(tr("journal_title"), { body:tr("notif_journal_body") });
                 }
             }
             if (now.getDay() === 0 && h === 20) {
                 const wk = getWeekKey(), r = data.weekReviews?.[wk]||{}, flag=`notif_review_${wk}`;
                 if (!(r.q1||r.q2||r.q3||r.q4) && !sessionStorage.getItem(flag)) {
                     sessionStorage.setItem(flag, "1");
-                    new Notification("📋 Résumé de semaine", { body:"C'est dimanche ! Prends 5 min pour ton bilan." });
+                    new Notification(tr("review_title"), { body:tr("notif_review_body") });
                 }
             }
         };
@@ -1592,8 +1673,7 @@ const hasDoingTask = useMemo(
             if (e.key==="n" && !typing && !showSearch) { e.preventDefault(); setShowQuickAdd(true); }
             if (e.key==="z"&&(e.ctrlKey||e.metaKey)&&!e.shiftKey) { e.preventDefault(); doUndo(); }
             if (!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing) {
-                const map={"1":"day","2":"month","3":"habits","4":"todo","5":"history","6":"analytics","7":"recipes","8":"cours","9":"projets"};
-                if (map[e.key]) { setTab(map[e.key]); }
+                if (TAB_SHORTCUTS[e.key]) { setTab(TAB_SHORTCUTS[e.key]); }
             }
         };
         window.addEventListener("keydown", handler);
@@ -1614,7 +1694,7 @@ const hasDoingTask = useMemo(
     const exportCSV = () => {
         const rows = [[tr("csv_date"),tr("csv_type"),tr("csv_text"),tr("csv_cat"),tr("csv_pri"),tr("csv_done_hdr"),tr("csv_created")]];
         Object.entries(data.days||{}).sort().forEach(([dk,dv]) => {
-            (dv.goals||[]).forEach(g => rows.push([dk,tr("csv_task"),g.text,CATEGORIES.find(c=>c.id===g.cat)?.label||g.cat,PRIORITIES.find(p=>p.id===g.priority)?.label||g.priority,g.done?tr("csv_done_hdr"):"Non",g.createdAt||dk]));
+            (dv.goals||[]).forEach(g => rows.push([dk,tr("csv_task"),g.text,CATEGORIES.find(c=>c.id===g.cat)?.label||g.cat,PRIORITIES.find(p=>p.id===g.priority)?.label||g.priority,g.done?tr("csv_done_hdr"):tr("no_lbl"),g.createdAt||dk]));
         });
         const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
         const blob = new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
@@ -1634,7 +1714,7 @@ const hasDoingTask = useMemo(
             try {
                 const parsed = JSON.parse(ev.target.result);
                 if (!isValidAppData(parsed)) throw new Error("invalid shape");
-                persist(parsed);
+                persist(migrateData(parsed));
             } catch { alert(tr("invalid_file")); }
         };
         reader.readAsText(file); e.target.value = "";
@@ -1644,7 +1724,7 @@ const hasDoingTask = useMemo(
         ? { day:"#60a5fa", week:"#c4b5fd", month:"#f472b6", habits:"#34d399", todo:"#a78bfa", history:"#f97316", analytics:"#38bdf8", hist2:"#f97316", cours:"#4ade80", projets:"#60a5fa", budget:"#34d399", movies:"#fb7185" }
         : { day:"#1d4ed8", week:"#5b21b6", month:"#9d174d", habits:"#047857", todo:"#6d28d9", history:"#c2410c", analytics:"#0369a1", recipes:"#b45309", hist2:"#c2410c", cours:"#047857", projets:"#1d4ed8", budget:"#059669", movies:"#be123c" };
     const headerTitle = () => {
-        if (tab==="day")       return <span style={{ color:H.day }}>{DAYS_FR[weekDays.indexOf(selectedDay)]} {new Date(selectedDay).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"long"})}</span>;
+        if (tab==="day")       { const sd = localDate(selectedDay); return <span style={{ color:H.day }}>{DAYS_FR[(sd.getDay()+6)%7]} {sd.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"long"})}</span>; }
         if (tab==="month")     return <span style={{ color:H.month }}>{tr("hdr_month")} — {monthLabel}</span>;
         if (tab==="habits")    return <span style={{ color:H.habits }}>{tr("hdr_habits")}</span>;
         if (tab==="todo")      return <span style={{ color:H.todo }}>To-Do — {getTodoItems().length} {getTodoItems().length!==1?tr("idea_pl"):tr("idea_sg")}</span>;
@@ -1654,7 +1734,7 @@ const hasDoingTask = useMemo(
         if (tab==="movies")    return <span style={{ color:H.movies }}>{tr("hdr_movies")} — {getMovies().filter(m=>!m.done).length} {tr("to_watch_lbl").toLowerCase()}</span>;
         if (tab==="cours")     return <span style={{ color:H.cours }}>{tr("hdr_courses")} — {getCourses().length} {getCourses().length!==1?tr("subject_pl"):tr("subject_sg")}</span>;
         if (tab==="projets")   return <span style={{ color:H.projets }}>{tr("hdr_projects")} — {getProjects().filter(p=>!p.archived).length} {tr("active_sg")}</span>;
-        if (tab==="budget")    return <span style={{ color:H.budget }}>💰 Budget Études</span>;
+        if (tab==="budget")    return <span style={{ color:H.budget }}>💰 {tr("hdr_budget")}</span>;
     };
 
     const btnStyle = (active) => ({ ...s.iconBtn, borderColor: active ? "rgba(139,92,246,0.4)" : t.inpBdr, background: active ? "rgba(139,92,246,0.12)" : "transparent", color: active ? "#c4b5fd" : t.textSub });
@@ -1679,7 +1759,7 @@ const hasDoingTask = useMemo(
                             {tabs.map(([id,ico,lbl]) => (
                                 <button key={id} className="sb" style={s.sideBtn(tab===id)} onClick={()=>setTab(id)}>
                                     <span style={{ fontSize:14 }}>{ico}</span>{lbl}
-                                    <span style={{ fontSize:9, marginLeft:"auto", color:t.textTiny, fontFamily:"monospace" }}>{ {"day":"1","month":"2","habits":"3","todo":"4","history":"5","analytics":"6","recipes":"7","cours":"8","projets":"9","budget":"0"}[id]||"" }</span>
+                                    <span style={{ fontSize:9, marginLeft:"auto", color:t.textTiny, fontFamily:"monospace" }}>{ (Object.entries(TAB_SHORTCUTS).find(([,v])=>v===id)?.[0]||"").toUpperCase() }</span>
                                 </button>
                             ))}
                         </div>
@@ -1709,7 +1789,7 @@ const hasDoingTask = useMemo(
                                             onDragOver={e=>e.preventDefault()}
                                             onDrop={e=>{ e.preventDefault(); const todoId=e.dataTransfer.getData("todoId"); if(todoId) scheduleTodoToDay(todoId,dk); }}>
                                         <span style={{ fontSize:10, fontWeight:600, width:22, color:isFuture?t.textSub:undefined }}>{d.slice(0,3)}</span>
-                                        <span style={{ flex:1, fontSize:11 }}>{new Date(dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"2-digit"})}</span>
+                                        <span style={{ flex:1, fontSize:11 }}>{localDate(dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"2-digit"})}</span>
                                         <span style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:1 }}>
                       {dgCommitted.length>0 && <span style={{ fontSize:9, color:taskColor, fontWeight:700 }}>{dd}/{dgCommitted.length}</span>}
                                             {habitsAllDone
@@ -1733,31 +1813,29 @@ const hasDoingTask = useMemo(
                         </div>
                         <div style={{ display:"flex", gap:6, alignItems:"center", flexShrink:0 }}>
                         <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:11, color: saveStatus==="error" ? "#f87171" : saveStatus==="saving" || saveStatus==="pending" ? "#f97316" : "#34d399", flexShrink:0 }}>
-                            {saveStatus==="pending"  && <><span style={{width:6,height:6,borderRadius:"50%",background:"#f97316",display:"inline-block"}}/> En attente</>}
-                            {saveStatus==="saving"   && <><span style={{width:6,height:6,borderRadius:"50%",background:"#fbbf24",display:"inline-block"}}/> Sauvegarde…</>}
-                            {saveStatus==="saved"    && <><span style={{width:6,height:6,borderRadius:"50%",background:"#34d399",display:"inline-block"}}/> Sauvegardé</>}
-                            {saveStatus==="error"    && <><span style={{width:6,height:6,borderRadius:"50%",background:"#f87171",display:"inline-block"}}/> ⚠ Erreur</>}
+                            {saveStatus==="pending"  && <><span style={{width:6,height:6,borderRadius:"50%",background:"#f97316",display:"inline-block"}}/> {tr("save_pending")}</>}
+                            {saveStatus==="saving"   && <><span style={{width:6,height:6,borderRadius:"50%",background:"#fbbf24",display:"inline-block"}}/> {tr("save_saving")}</>}
+                            {saveStatus==="saved"    && <><span style={{width:6,height:6,borderRadius:"50%",background:"#34d399",display:"inline-block"}}/> {tr("save_saved")}</>}
+                            {saveStatus==="error"    && <><span style={{width:6,height:6,borderRadius:"50%",background:"#f87171",display:"inline-block"}}/> {tr("save_error")}</>}
                             <button
                                 onClick={async () => {
                                     setSaveStatus("saving");
-                                    try {
-                                        const body = JSON.stringify(dataRef.current);
-                                        await fetch("/api/save", { method:"POST", headers:{"Content-Type":"application/json"}, body });
-                                        setSaveStatus("saved");
-                                    } catch { setSaveStatus("error"); }
+                                    writeLocal(dataRef.current);
+                                    const ok = await sendRemote(dataRef.current);
+                                    setSaveStatus(ok ? "saved" : "error");
                                 }}
                                 style={{ padding:"4px 10px", borderRadius:8, border:`1px solid ${saveStatus==="error"?"rgba(248,113,113,0.5)":"rgba(52,211,153,0.4)"}`, background:saveStatus==="error"?"rgba(248,113,113,0.1)":"rgba(52,211,153,0.1)", color:saveStatus==="error"?"#f87171":"#34d399", fontSize:11, cursor:"pointer", fontWeight:600, whiteSpace:"nowrap" }}>
-                                💾 Forcer
+                                {tr("save_force")}
                             </button>
                         </div>
-                            <button className="bt" onClick={()=>{ setShowSearch(true); setTimeout(()=>searchInputRef.current?.focus(),50); }} style={btnStyle(showSearch)} title="Rechercher (/)">🔍</button>
-                            <button className="bt" onClick={()=>setSoundOn(v=>!v)} style={btnStyle(!soundOn)} title={soundOn?"Son activé":"Son désactivé"}>{soundOn?"🔊":"🔇"}</button>
-                            <button className="bt" onClick={exportData} style={btnStyle(false)} title="Exporter JSON">⬇️</button>
-                            <button className="bt" onClick={exportCSV} style={btnStyle(false)} title="Exporter CSV">📊</button>
-                            <button className="bt" onClick={exportPDF} style={btnStyle(false)} title="Exporter PDF">🖨️</button>
+                            <button className="bt" onClick={()=>{ setShowSearch(true); setTimeout(()=>searchInputRef.current?.focus(),50); }} style={btnStyle(showSearch)} title={tr("tip_search")}>🔍</button>
+                            <button className="bt" onClick={()=>setSoundOn(v=>!v)} style={btnStyle(!soundOn)} title={soundOn?tr("tip_sound_on"):tr("tip_sound_off")}>{soundOn?"🔊":"🔇"}</button>
+                            <button className="bt" onClick={exportData} style={btnStyle(false)} title={tr("tip_export_json")}>⬇️</button>
+                            <button className="bt" onClick={exportCSV} style={btnStyle(false)} title={tr("tip_export_csv")}>📊</button>
+                            <button className="bt" onClick={exportPDF} style={btnStyle(false)} title={tr("tip_export_pdf")}>🖨️</button>
                             <input ref={importRef} type="file" accept=".json" style={{ display:"none" }} onChange={importData} />
-                            <button className="bt" onClick={()=>importRef.current?.click()} style={btnStyle(false)} title="Importer JSON">⬆️</button>
-                            <button className="bt" onClick={()=>setPomoOpen(v=>!v)} style={btnStyle(pomoOpen)} title="Pomodoro Focus">⏱</button>
+                            <button className="bt" onClick={()=>importRef.current?.click()} style={btnStyle(false)} title={tr("tip_import_json")}>⬆️</button>
+                            <button className="bt" onClick={()=>setPomoOpen(v=>!v)} style={btnStyle(pomoOpen)} title="Pomodoro">⏱</button>
                             {tab==="day" && (
                                 <button className="bt" onClick={()=>setShowDayPre(!showDayPre)}
                                         style={{ padding:"7px 12px", borderRadius:10, border:`1px solid ${showDayPre?"rgba(139,92,246,0.5)":t.inpBdr}`, background:showDayPre?t.filterActive:"transparent", color:showDayPre?"#c4b5fd":t.textSub, fontSize:12, cursor:"pointer", fontWeight:500, height:34 }}>
@@ -1773,9 +1851,9 @@ const hasDoingTask = useMemo(
                     </div>
 
                     <div id="main-content" style={{ flex:1, overflowY:"auto", padding:"22px 26px" }}>
-                        {tab==="day"       && <DayView goals={getDayGoals(selectedDay)} dayKey={selectedDay} todayKey={todayKey} onAdd={(tx,cat,pri)=>addDayGoal(selectedDay,tx,cat,pri)} onToggle={id=>toggleDayGoal(selectedDay,id)} onRemove={id=>removeDayGoal(selectedDay,id)} onUpdate={(id,p)=>updateDayGoal(selectedDay,id,p)} onReorder={(f,to)=>reorderDayGoals(selectedDay,f,to)} showPresets={showDayPre} habits={getDailyHabitsList()} habitsDone={getDayHabits(selectedDay)} habitsData={data.habits} onToggleHabit={id=>toggleDayHabit(selectedDay,id)} journal={getDayJournal(selectedDay)} onJournalChange={tx=>setDayJournal(selectedDay,tx)} suggestions={getPendingSuggestions(selectedDay)} onAcceptSugg={task=>acceptSuggestion(selectedDay,task)} onDismissSugg={id=>dismissSuggestion(selectedDay,id)} onMarkSuggDone={task=>markSuggestionDone(selectedDay,task)} onAcceptAllSugg={()=>acceptAllSuggestions(selectedDay)} onDismissAllSugg={()=>dismissAllSuggestions(selectedDay)} weekDoneTasks={weekDays.reduce((sum,dk)=>{const gs=getDayGoals(dk);return sum+gs.filter(g=>g.done).length;},0)} monthTasks={getMonthTasks()} todoCount={getTodoItems().length} weekReview={getWeekReview(getWeekKey(new Date(selectedDay+"T12:00:00")))} onWeekReviewChange={(patch)=>setWeekReview(getWeekKey(new Date(selectedDay+"T12:00:00")),patch)} onAddSubtask={(goalId,text)=>addDayGoalSubtask(selectedDay,goalId,text)} onToggleSubtask={(goalId,subId)=>toggleDayGoalSubtask(selectedDay,goalId,subId)} onRemoveSubtask={(goalId,subId)=>removeDayGoalSubtask(selectedDay,goalId,subId)} mood={getDayMood(selectedDay)} onMoodChange={v=>setDayMood(selectedDay,v)} meals={getMeals(selectedDay)} onRemoveMeal={id=>removeMeal(selectedDay,id)} projects={getProjects()} courses={getCourses()} courseSessions={getCourseSessions(selectedDay)} upcomingExams={getExams().filter(e=>{ const diff=Math.round((new Date(e.date+"T12:00:00")-new Date(selectedDay+"T12:00:00"))/86400000); return diff>=0&&diff<=14; }).sort((a,b)=>a.date.localeCompare(b.date))} settings={getSettings()} onUpdateSettings={updateSettings} s={s} t={t} />}
+                        {tab==="day"       && <DayView goals={getDayGoals(selectedDay)} dayKey={selectedDay} todayKey={todayKey} onAdd={(tx,cat,pri)=>addDayGoal(selectedDay,tx,cat,pri)} onToggle={id=>toggleDayGoal(selectedDay,id)} onRemove={id=>removeDayGoal(selectedDay,id)} onUpdate={(id,p)=>updateDayGoal(selectedDay,id,p)} onReorder={(f,to)=>reorderDayGoals(selectedDay,f,to)} showPresets={showDayPre} habits={getDailyHabitsList()} habitsDone={getDayHabits(selectedDay)} habitsData={data.habits} onToggleHabit={id=>toggleDayHabit(selectedDay,id)} journal={getDayJournal(selectedDay)} onJournalChange={tx=>setDayJournal(selectedDay,tx)} suggestions={getPendingSuggestions(selectedDay)} onAcceptSugg={task=>acceptSuggestion(selectedDay,task)} onDismissSugg={id=>dismissSuggestion(selectedDay,id)} onMarkSuggDone={task=>markSuggestionDone(selectedDay,task)} onAcceptAllSugg={()=>acceptAllSuggestions(selectedDay)} onDismissAllSugg={()=>dismissAllSuggestions(selectedDay)} weekDoneTasks={weekDays.reduce((sum,dk)=>{const gs=getDayGoals(dk);return sum+gs.filter(g=>g.done).length;},0)} monthTasks={getMonthTasks()} todoCount={getTodoItems().length} weekReview={getWeekReview(getWeekKey(new Date(selectedDay+"T12:00:00")))} onWeekReviewChange={(patch)=>setWeekReview(getWeekKey(new Date(selectedDay+"T12:00:00")),patch)} onAddSubtask={(goalId,text)=>addDayGoalSubtask(selectedDay,goalId,text)} onToggleSubtask={(goalId,subId)=>toggleDayGoalSubtask(selectedDay,goalId,subId)} onRemoveSubtask={(goalId,subId)=>removeDayGoalSubtask(selectedDay,goalId,subId)} mood={getDayMood(selectedDay)} onMoodChange={v=>setDayMood(selectedDay,v)} meals={getMeals(selectedDay)} onRemoveMeal={id=>removeMeal(selectedDay,id)} projects={getProjects()} courses={getCourses()} courseSessions={getCourseSessions(selectedDay)} upcomingExams={getExams().filter(e=>{ const diff=Math.round((new Date(e.date+"T12:00:00")-new Date(selectedDay+"T12:00:00"))/86400000); return diff>=0&&diff<=14; }).sort((a,b)=>a.date.localeCompare(b.date))} settings={getSettings()} onUpdateSettings={updateSettings} onGoToMonth={()=>setTab("month")} s={s} t={t} />}
                         {tab==="month"     && <MonthView tasks={getMonthTasks()} monthLabel={monthLabel} onAdd={addMonthTask} onToggle={toggleMonthTask} onRemove={removeMonthTask} s={s} t={t} />}
-                        {tab==="habits"    && <HabitsView weekDone={getWeekHabits(getWeekKey(new Date(selectedDay+"T12:00:00")))} dayDone={getDayHabits(selectedDay)} onToggleWeek={id=>toggleWeekHabit(id,getWeekKey(new Date(selectedDay+"T12:00:00")))} onToggleDay={id=>toggleDayHabit(selectedDay,id)} habitsData={data.habits} weekKey={getWeekKey(new Date(selectedDay+"T12:00:00"))} selectedDay={selectedDay} weeklyHabits={getWeeklyHabitsList()} dailyHabits={getDailyHabitsList()} onAddWeekly={addWeeklyHabit} onRemoveWeekly={removeWeeklyHabit} onUpdateWeekly={updateWeeklyHabit} onReorderWeekly={reorderWeeklyHabits} onResetWeekly={resetWeeklyHabits} onAddDaily={addDailyHabit} onRemoveDaily={removeDailyHabit} onUpdateDaily={updateDailyHabit} onReorderDaily={reorderDailyHabits} onResetDaily={resetDailyHabits} s={s} t={t} />}
+                        {tab==="habits"    && <HabitsView weekDone={getWeekHabits(getWeekKey(new Date(selectedDay+"T12:00:00")))} dayDone={getDayHabits(selectedDay)} onToggleWeek={id=>toggleWeekHabit(id,getWeekKey(new Date(selectedDay+"T12:00:00")))} onToggleDay={id=>toggleDayHabit(selectedDay,id)} habitsData={data.habits} weekKey={getWeekKey(new Date(selectedDay+"T12:00:00"))} selectedDay={selectedDay} weeklyHabits={getWeeklyHabitsList()} dailyHabits={getDailyHabitsList()} onAddWeekly={addWeeklyHabit} onRemoveWeekly={removeWeeklyHabit} onUpdateWeekly={updateWeeklyHabit} onReorderWeekly={reorderWeeklyHabits} onAddDaily={addDailyHabit} onRemoveDaily={removeDailyHabit} onUpdateDaily={updateDailyHabit} onReorderDaily={reorderDailyHabits}s={s} t={t} />}
                         {tab==="todo"      && <TodoView items={getTodoItems()} onAdd={addTodoItem} onRemove={removeTodoItem} onUpdate={updateTodoItem} onScheduleToDay={scheduleTodoToDay} s={s} t={t} />}
                         {tab==="history"   && <HistoryView data={data} onDeletePomodoro={deletePomodoro} onJournalChange={(dk,tx)=>setDayJournal(dk,tx)} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} s={s} t={t} />}
                         {tab==="analytics" && <AnalyticsView data={data} weekKey={weekKey} monthKey={monthKey} dailyHabitsCount={getDailyHabitsList().length} journal={data.journal||{}} weekReviews={data.weekReviews||{}} pomodoro={data.pomodoro||{}} settings={getSettings()} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} t={t} s={s} />}
@@ -1939,7 +2017,7 @@ function PresetPanel({ habits, habitsDone, habitsData, dayKey, onToggle, label, 
 
 // ── DayView ───────────────────────────────────────────────────────────────────
 
-function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, onReorder, showPresets, habits, habitsDone, habitsData, onToggleHabit, journal, onJournalChange, suggestions, onAcceptSugg, onDismissSugg, onMarkSuggDone, onAcceptAllSugg, onDismissAllSugg, weekDoneTasks, monthTasks, todoCount, todayKey, weekReview, onWeekReviewChange, onAddSubtask, onToggleSubtask, onRemoveSubtask, mood, onMoodChange, meals, onRemoveMeal, projects, courses, courseSessions, upcomingExams, settings, onUpdateSettings, s, t }) {
+function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, onReorder, showPresets, habits, habitsDone, habitsData, onToggleHabit, journal, onJournalChange, suggestions, onAcceptSugg, onDismissSugg, onMarkSuggDone, onAcceptAllSugg, onDismissAllSugg, weekDoneTasks, monthTasks, todoCount, todayKey, weekReview, onWeekReviewChange, onAddSubtask, onToggleSubtask, onRemoveSubtask, mood, onMoodChange, meals, onRemoveMeal, projects, courses, courseSessions, upcomingExams, settings, onUpdateSettings, onGoToMonth, s, t }) {
     const [text, setText]       = useState("");
     const [cat,  setCat]        = useState("perso");
     const [pri,  setPri]        = useState("mid");
@@ -2011,7 +2089,7 @@ function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, onReorder
                             <div key={exam.id} style={{ padding:"4px 12px", borderRadius:20, background:urg+"18", border:`1px solid ${urg}40`, display:"flex", alignItems:"center", gap:6 }}>
                                 <span style={{ fontSize:12 }}>{et?.emoji||"📋"}</span>
                                 <span style={{ fontSize:11, color:urg, fontWeight:700 }}>{exam.name}</span>
-                                <span style={{ fontSize:10, color:t.textDim }}>· {diff===0?"auj.!":diff===1?"demain":`dans ${diff}j`}</span>
+                                <span style={{ fontSize:10, color:t.textDim }}>· {relDayLabel(diff)}</span>
                             </div>
                         );
                     })}
@@ -2207,7 +2285,7 @@ function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, onReorder
                                 ))}
                             </div>
                         )}
-                        <button style={{ marginTop:14, padding:"7px 16px", borderRadius:10, border:"1px solid rgba(139,92,246,0.4)", background:"rgba(139,92,246,0.12)", color:"#c4b5fd", fontSize:12, cursor:"pointer", fontWeight:600 }}>
+                        <button onClick={onGoToMonth} style={{ marginTop:14, padding:"7px 16px", borderRadius:10, border:"1px solid rgba(139,92,246,0.4)", background:"rgba(139,92,246,0.12)", color:"#c4b5fd", fontSize:12, cursor:"pointer", fontWeight:600 }}>
                             {tr("go_goals")}
                         </button>
                     </div>
@@ -2246,7 +2324,7 @@ function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, onReorder
 
             {meals && meals.length > 0 && (
                 <div className="gc" style={{ ...s.card, marginTop:18 }}>
-                    <div style={s.cardHead}><span style={s.cardTitle}>🍽️ Repas du jour</span></div>
+                    <div style={s.cardHead}><span style={s.cardTitle}>{tr("meals_today")}</span></div>
                     <div style={{ padding:"10px 14px", display:"flex", flexDirection:"column", gap:6 }}>
                         {meals.map(m => (
                             <div key={m.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 12px", borderRadius:10, background:"rgba(180,87,9,0.08)", border:"1px solid rgba(180,87,9,0.2)" }}>
@@ -2338,7 +2416,7 @@ function MonthView({ tasks, monthLabel, onAdd, onToggle, onRemove, s, t }) {
                         <div style={{ display:"flex", gap:8 }}>
                             <input style={{ ...s.input, flex:1 }} value={text} onChange={e=>setText(e.target.value)}
                                    onKeyDown={e=>{ if(e.key==="Enter"){ onAdd(text); setText(""); } }}
-                                   placeholder={`Priorité n°${tasks.length+1}…`} />
+                                   placeholder={tr("month_prio_ph").replace("{n}", tasks.length+1)} />
                             <button className="bg" style={s.addBtn} onClick={()=>{ onAdd(text); setText(""); }}>{tr("add")}</button>
                         </div>
                     ) : (
@@ -2415,11 +2493,11 @@ function AddHabitRow({ text, setText, icon, setIcon, onAdd, divider, s }) {
     );
 }
 
-function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habitsData, weekKey, selectedDay, weeklyHabits, dailyHabits, onAddWeekly, onRemoveWeekly, onUpdateWeekly, onReorderWeekly, onResetWeekly, onAddDaily, onRemoveDaily, onUpdateDaily, onReorderDaily, onResetDaily, s, t }) {
+function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habitsData, weekKey, selectedDay, weeklyHabits, dailyHabits, onAddWeekly, onRemoveWeekly, onUpdateWeekly, onReorderWeekly, onAddDaily, onRemoveDaily, onUpdateDaily, onReorderDaily, s, t }) {
     const wPct = weeklyHabits.length===0?0:Math.round(weekDone.length/weeklyHabits.length*100);
     const dPct = dailyHabits.length===0 ?0:Math.round(dayDone.length/dailyHabits.length*100);
     const wc=pc(wPct,t), dc=pc(dPct,t);
-    const dayLabel = new Date(selectedDay).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"short",day:"numeric",month:"short"});
+    const dayLabel = localDate(selectedDay).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"short",day:"numeric",month:"short"});
 
     const [wText, setWText] = useState("");
     const [wIcon, setWIcon] = useState("⭐");
@@ -2436,9 +2514,6 @@ function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habitsData, 
                 <div className="gc" style={s.card}>
                     <div style={s.cardHead}>
                         <span style={s.cardTitle}>{tr("weekly_habits_title")}</span>
-                        <button onClick={onResetWeekly} title={tr("reset_default")}
-                                style={{ fontSize:10, color:t.textTiny, background:"transparent", border:"none", cursor:"pointer", opacity:0.5, padding:"2px 6px" }}
-                                onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.5"}>{tr("reset_default")}</button>
                     </div>
                     <div style={{ padding:"10px 12px" }}>
                         {weeklyHabits.length===0
@@ -2460,9 +2535,6 @@ function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habitsData, 
                 <div className="gc" style={s.card}>
                     <div style={s.cardHead}>
                         <span style={s.cardTitle}>{tr("daily_habits_title")}</span>
-                        <button onClick={onResetDaily} title={tr("reset_default")}
-                                style={{ fontSize:10, color:t.textTiny, background:"transparent", border:"none", cursor:"pointer", opacity:0.5, padding:"2px 6px" }}
-                                onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.5"}>{tr("reset_default")}</button>
                     </div>
                     <div style={{ padding:"10px 12px" }}>
                         {dailyHabits.length===0
@@ -2512,7 +2584,7 @@ function TodoItemRow({ item, i, p, isEditing, editText, setEditing, setEditText,
                         autoFocus />
                     : <span
                         onDoubleClick={() => { setEditing(item.id); setEditText(item.text); }}
-                        title="Double-clic pour modifier"
+                        title={tr("double_click")}
                         style={{ flex:1, fontSize:13, color:t.text, cursor:"text", userSelect:"none" }}>
               {item.text}
             </span>
@@ -2631,7 +2703,7 @@ function TodoView({ items, onAdd, onRemove, onUpdate, onScheduleToDay, s, t }) {
                             {groupBy && (
                                 <div style={s.cardHead}>
                                     <span style={{ fontSize:13, fontWeight:700, color:catCol(g.id, t) }}>{CAT_ICONS[g.id]} {g.label}</span>
-                                    <span style={{ fontSize:11, color:t.textDim }}>{g.items.length} tâche{g.items.length!==1?"s":""}</span>
+                                    <span style={{ fontSize:11, color:t.textDim }}>{g.items.length} {g.items.length!==1?tr("proj_tasks"):tr("proj_task")}</span>
                                 </div>
                             )}
                             <div style={{ padding:"8px 10px" }}>
@@ -3024,12 +3096,12 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
 
     // Habit heatmap: 12 weeks × 7 days
     const heatCols = useMemo(() => {
-        const heatStart = new Date(weekKey); heatStart.setDate(heatStart.getDate() - 11*7);
-        const todayD = new Date(todayKeyStr);
+        const heatStart = localDate(weekKey); heatStart.setDate(heatStart.getDate() - 11*7);
+        const todayD = localDate(todayKeyStr);
         return Array.from({length:12}, (_,wi) =>
             Array.from({length:7}, (_,di) => {
                 const d = new Date(heatStart); d.setDate(d.getDate() + wi*7 + di);
-                const dk = d.toISOString().slice(0,10);
+                const dk = dateToKey(d);
                 const done = (data.habits?.days?.[dk]?.done||[]).length;
                 const total = dailyHabitsCount || 1;
                 return { dk, done, total, isFuture: d > todayD };
@@ -3040,7 +3112,7 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
     // Feature 3: Best day of week (4 dernières semaines, exclut aujourd'hui)
     const { weekdayStats, bestWd, maxWdAvg } = useMemo(() => {
         const stats = Array.from({length:7}, (_,wi) => {
-            const cutoff = new Date(todayKeyStr); cutoff.setDate(cutoff.getDate() - 28);
+            const cutoff = localDate(todayKeyStr); cutoff.setDate(cutoff.getDate() - 28);
             const daysForWd = Object.entries(data.days||{}).filter(([dk]) => {
                 if (dk >= todayKeyStr) return false; // exclut aujourd'hui et futur
                 const d = localDate(dk);
@@ -3065,15 +3137,15 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
 
     // Feature 4: Streak of complete days (>=80%)
     const { currentStreak, bestStreak } = useMemo(() => {
-        let streak = 0;
-        const d = new Date(todayKeyStr);
-        while (true) {
-            const dk = dateToKey(d);
+        const dayOk = dk => {
             const gs = data.days?.[dk]?.goals || [];
-            if (!gs.length) break;
-            const done = gs.filter(g=>g.done).length;
-            const pct = Math.round(done/gs.length*100);
-            if (pct < 80) break;
+            return gs.length > 0 && Math.round(gs.filter(g=>g.done).length/gs.length*100) >= 80;
+        };
+        let streak = 0;
+        const d = localDate(todayKeyStr);
+        // Today still in progress: the streak isn't broken yet, count from yesterday.
+        if (!dayOk(todayKeyStr)) d.setDate(d.getDate()-1);
+        while (dayOk(dateToKey(d))) {
             streak++;
             d.setDate(d.getDate()-1);
         }
@@ -3106,7 +3178,7 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
 
             {/* Score journalier — coefficient analytics */}
             {(() => {
-                const cutoff90 = new Date(todayKeyStr); cutoff90.setDate(cutoff90.getDate() - 90);
+                const cutoff90 = localDate(todayKeyStr); cutoff90.setDate(cutoff90.getDate() - 90);
                 const cutoff90Key = dateToKey(cutoff90);
                 const days90 = Object.entries(data.days||{})
                     .filter(([dk]) => dk >= cutoff90Key)
@@ -3266,7 +3338,7 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
                                         <span style={{ fontSize:14 }}>{CAT_ICONS[g.cat]||"•"}</span>
                                         <span style={{ flex:1, fontSize:13, color:t.text }}>{g.text}</span>
                                         <span style={{ fontSize:11, padding:"3px 10px", borderRadius:20, background:dc+"18", color:dc, border:`1px solid ${dc}30`, fontWeight:700, whiteSpace:"nowrap" }}>
-                      {g.pendingDays} jour{g.pendingDays>1?"s":""}
+                      {g.pendingDays} {g.pendingDays>1?tr("day_pl"):tr("day_sg")}
                     </span>
                                         <button onClick={()=>onDeleteGoal(g._dk, g.id)} title={tr("tip_delete_perm")}
                                                 style={{ background:"none", border:"none", cursor:"pointer", fontSize:14, color:"#f87171", opacity:0.4, padding:"2px 4px", flexShrink:0, transition:"opacity 0.15s" }}
@@ -3300,7 +3372,7 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
                             <div style={{ display:"flex", borderRadius:99, overflow:"hidden", height:22, marginBottom:14 }}>
                                 {segments.map((seg) => (
                                     <div key={seg.id} className="pb"
-                                         title={`${seg.label} : ${seg.count} tâches (${seg.pct}%)`}
+                                         title={`${seg.label} : ${seg.count} ${tr("proj_tasks")} (${seg.pct}%)`}
                                          style={{ width:`${seg.pct}%`, background:catCol(seg.id,t), display:"flex", alignItems:"center", justifyContent:"center", transition:"width 0.9s cubic-bezier(0.4,0,0.2,1)", minWidth: seg.pct > 5 ? undefined : 0, overflow:"hidden" }}>
                                         {seg.pct > 7 && <span style={{ fontSize:10, fontWeight:700, color:"#fff", textShadow:"0 1px 3px rgba(0,0,0,0.4)", whiteSpace:"nowrap" }}>{seg.pct}%</span>}
                                     </div>
@@ -3374,7 +3446,7 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
                 <div className="gc" style={s.card}>
                     <div style={s.cardHead}>
                         <span style={s.cardTitle}>{tr("monthly_breakdown")}</span>
-                        <span style={{ fontSize:11, color:t.textDim }}>{new Date(monthKey+"-01").toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{month:"long",year:"numeric"})}</span>
+                        <span style={{ fontSize:11, color:t.textDim }}>{localDate(monthKey+"-01").toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{month:"long",year:"numeric"})}</span>
                     </div>
                     <div style={{ padding:"16px 20px" }}>
                         {CATEGORIES.map(c => {
@@ -3474,7 +3546,7 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
                         {heatCols.map((col,wi) => (
                             <div key={wi} style={{ display:"flex", flexDirection:"column", gap:4 }}>
                                 <div style={{ fontSize:8, color:t.textTiny, textAlign:"center", height:16, display:"flex", alignItems:"center", justifyContent:"center", whiteSpace:"nowrap" }}>
-                                    {wi%3===0 ? new Date(col[0].dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"2-digit"}) : ""}
+                                    {wi%3===0 ? localDate(col[0].dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"2-digit"}) : ""}
                                 </div>
                                 {col.map((cell,di) => {
                                     const ratio    = cell.isFuture ? 0 : cell.done / cell.total;
@@ -3485,7 +3557,7 @@ function AnalyticsView({ data, weekKey, monthKey, dailyHabitsCount, journal, wee
                                                 : ratio < 0.5 ? `rgba(139,92,246,${0.2+ratio*0.7})`
                                                     : `rgba(52,211,153,${0.2+ratio*0.7})`;
                                     return (
-                                        <div key={di} title={`${cell.dk}: ${cell.done}/${cell.total} habitudes`}
+                                        <div key={di} title={`${cell.dk}: ${cell.done}/${cell.total} ${tr("hdr_habits").toLowerCase()}`}
                                              style={{ width:14, height:14, borderRadius:3, background:bg, cursor:"default", transition:"transform 0.1s" }}
                                              onMouseEnter={e=>{ e.currentTarget.style.transform="scale(1.3)"; }}
                                              onMouseLeave={e=>{ e.currentTarget.style.transform="scale(1)"; }}
@@ -3541,17 +3613,23 @@ function PomodoroWidget({ soundOn, onClose, onWorkComplete, doingTasks, allTasks
 
     useEffect(()=>{
         if (!running) { clearInterval(intervalRef.current); return; }
-        intervalRef.current = setInterval(()=>{
-            let completed = false;
-            setSecs(s=>{ if (s>1) return s-1; completed=true; return 0; });
-            if (!completed) return;
-            // tout hors de l'updater → appelé une seule fois, pas de side-effect dans updater
+        // Count down from an absolute end time: browsers throttle timers in background tabs,
+        // so decrementing a counter every second would make the pomodoro last longer.
+        const endAt = Date.now() + secsRef.current * 1000;
+        let finished = false;
+        const tick = () => {
+            if (finished) return;
+            const left = Math.max(0, Math.round((endAt - Date.now()) / 1000));
+            secsRef.current = left;
+            setSecs(left);
+            if (left > 0) return;
+            finished = true;
             clearInterval(intervalRef.current);
             setRunning(false);
             playTimerEnd(soundRef.current);
-            if (Notification.permission==="granted") {
+            if ("Notification" in window && Notification.permission==="granted") {
                 const iW = modeRef.current==="work";
-                new Notification(iW?"⏱ Pause !":"💪 Au travail !",{ body:iW?"25 min de focus terminées. Pause de 5 min !":"La pause est finie. C'est reparti !" });
+                new Notification(iW?tr("pomo_notif_break_title"):tr("pomo_notif_work_title"),{ body:iW?tr("pomo_notif_break_body"):tr("pomo_notif_work_body") });
             }
             const wasWork = modeRef.current==="work";
             const next = wasWork?"break":"work";
@@ -3559,8 +3637,12 @@ function PomodoroWidget({ soundOn, onClose, onWorkComplete, doingTasks, allTasks
             setMode(next);
             setSecs(next==="work" ? WORK_S : BREAK_S);
             if (wasWork) { setCycles(c=>c+1); onWorkCompleteRef.current?.(WORK_S/60, linkedIdRef.current); }
-        },1000);
-        return ()=>clearInterval(intervalRef.current);
+        };
+        intervalRef.current = setInterval(tick, 500);
+        // Refresh immediately when the tab becomes visible again
+        const onVis = () => { if (!document.hidden) tick(); };
+        document.addEventListener("visibilitychange", onVis);
+        return ()=>{ clearInterval(intervalRef.current); document.removeEventListener("visibilitychange", onVis); };
     },[running,WORK_S,BREAK_S]);
 
     const logElapsed = () => {
@@ -3640,7 +3722,7 @@ function PomodoroWidget({ soundOn, onClose, onWorkComplete, doingTasks, allTasks
                 <div style={{ marginTop:12 }}>
                     <div style={{ fontSize:9, fontWeight:700, color:t.textDim, marginBottom:5, textTransform:"uppercase", letterSpacing:"0.8px" }}>{tr("linked_task")}</div>
                     <select value={linkedId} onChange={e=>setLinkedId(e.target.value)}
-                            style={{ width:"100%", background:t.inpBg, border:`1px solid ${t.inpBdr}`, borderRadius:8, color:t.text, fontSize:11, padding:"5px 8px", cursor:"pointer" }}>
+                            style={{ width:"100%", background:t.inp, border:`1px solid ${t.inpBdr}`, borderRadius:8, color:t.text, fontSize:11, padding:"5px 8px", cursor:"pointer" }}>
                         <option value="">{tr("no_task")}</option>
                         {allTasks.map(tsk => (
                             <option key={tsk.id} value={tsk.id}>{tsk.doing?"▶ ":""}{tsk.text}</option>
@@ -3863,7 +3945,7 @@ function TimelineView({ goals, courseSessions, projects, dayKey, onToggleGoal, t
             {/* Unscheduled tasks */}
             {unscheduled.length>0 && (
                 <div>
-                    <div style={{ fontSize:10, color:t.textDim, fontWeight:700, textTransform:"uppercase", letterSpacing:"0.8px", marginBottom:8, paddingLeft:2 }}>Non planifiées ({unscheduled.length})</div>
+                    <div style={{ fontSize:10, color:t.textDim, fontWeight:700, textTransform:"uppercase", letterSpacing:"0.8px", marginBottom:8, paddingLeft:2 }}>{tr("unscheduled_lbl")} ({unscheduled.length})</div>
                     {unscheduled.map(g=>{
                         const col = catCol(g.cat,t);
                         const proj = projects?.find(p=>p.id===g.projectId);
@@ -3930,7 +4012,7 @@ function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCour
     const pct = (course) => {
         const total = (course.timetable?.length||0)*(course.totalWeeks||14); if(!total) return 0;
         let done=0;
-        for(let w=1;w<=(course.totalWeeks||14);w++){ const p=courseProgress?.[course.id]?.[String(w)]||[]; for(let i=0;i<(course.timetable?.length||0);i++) if(p[i]) done++; }
+        for(let w=1;w<=(course.totalWeeks||14);w++){ const p=courseProgress?.[course.id]?.[String(w)]||{}; for(const slot of (course.timetable||[])) if(p[slot.id]) done++; }
         return Math.round(done/total*100);
     };
     const isUpToDate = (course) => {
@@ -3952,7 +4034,7 @@ function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCour
                 }
                 if (sessDate > now) continue;
                 hasPast = true;
-                if (!(courseProgress?.[course.id]?.[String(w)]?.[si])) return false;
+                if (!(courseProgress?.[course.id]?.[String(w)]?.[slot.id])) return false;
             }
         }
         return hasPast;
@@ -4038,7 +4120,7 @@ function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCour
                                             <div style={{ fontSize:12, fontWeight:600, color:isSel?course.color:ended?t.textSub:t.text, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{course.name}</div>
                                             <div style={{ fontSize:10, color:t.textDim }}>{course.credits} {tr("ects_lbl")} · {p}%{studyMinsByCourse[course.id]?` · 🍅 ${fmtStudy(studyMinsByCourse[course.id])}`:""}</div>
                                         </div>
-                                        {upToDate && <span title="À jour ✓" style={{ fontSize:13, color:"#34d399", flexShrink:0 }}>✓</span>}
+                                        {upToDate && <span title={tr("up_to_date")} style={{ fontSize:13, color:"#34d399", flexShrink:0 }}>✓</span>}
                                     </div>
                                     <div style={{ marginTop:6, height:3, borderRadius:2, background:t.progressBg }}><div className="pb" style={{ height:"100%", width:`${p}%`, background:upToDate?"#34d399":course.color, borderRadius:2 }}/></div>
                                 </button>
@@ -4050,7 +4132,7 @@ function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCour
                                 {!active.length&&!hist.length&&<div style={{ textAlign:"center", color:t.textDim, fontSize:12, padding:"20px 10px" }}>{tr("add_subjects")}</div>}
                                 {hist.length>0&&(
                                     <div style={{ marginTop:6 }}>
-                                        <div style={{ fontSize:9, color:t.textTiny, fontWeight:700, textTransform:"uppercase", letterSpacing:"0.8px", padding:"8px 4px 4px" }}>Historique ({hist.length})</div>
+                                        <div style={{ fontSize:9, color:t.textTiny, fontWeight:700, textTransform:"uppercase", letterSpacing:"0.8px", padding:"8px 4px 4px" }}>{tr("hdr_history")} ({hist.length})</div>
                                         {hist.map(renderCard)}
                                     </div>
                                 )}
@@ -4096,7 +4178,7 @@ function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCour
                                 <tbody>
                                 {Array.from({length:sel.totalWeeks||14},(_,wi)=>{
                                     const wn=wi+1;
-                                    const prog=courseProgress?.[sel.id]?.[String(wn)]||[];
+                                    const prog=courseProgress?.[sel.id]?.[String(wn)]||{};
                                     const wDate=sel.semesterStart?(()=>{ const d=toMonday(localDate(sel.semesterStart)); d.setDate(d.getDate()+wi*7); return d; })():null;
                                     const wLabel=wDate?wDate.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"short"}):"";
                                     const now2=new Date();
@@ -4107,9 +4189,9 @@ function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCour
                                                 S{wn} {isCur&&<span style={{ fontSize:9 }}>{tr("today_indicator")}</span>}
                                             </td>
                                             <td style={{ padding:"7px 12px", color:t.textDim, fontSize:10 }}>{wLabel}</td>
-                                            {(sel.timetable||[]).map((slot,si)=>(
+                                            {(sel.timetable||[]).map(slot=>(
                                                 <td key={slot.id} style={{ padding:"7px 12px", textAlign:"center" }}>
-                                                    <input type="checkbox" checked={!!prog[si]} onChange={()=>onToggleSession(sel.id,wn,si)}
+                                                    <input type="checkbox" checked={!!prog[slot.id]} onChange={()=>onToggleSession(sel.id,wn,slot.id)}
                                                            style={{ width:16, height:16, accentColor:sel.color, cursor:"pointer" }} />
                                                 </td>
                                             ))}
@@ -4136,7 +4218,7 @@ function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCour
                                                 <div style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 12px", background:t.progressBg }}>
                                                     <span style={{ fontSize:13 }}>{et?.emoji||"📋"}</span>
                                                     <span style={{ flex:1, fontSize:12, fontWeight:700, color:t.text }}>{exam.name}</span>
-                                                    <span style={{ fontSize:10, fontWeight:700, color:urg }}>{diff<0?"passé":diff===0?"auj.!":diff===1?"demain":`dans ${diff}j`}</span>
+                                                    <span style={{ fontSize:10, fontWeight:700, color:urg }}>{relDayLabel(diff)}</span>
                                                     {checklist.length>0 && <span style={{ fontSize:10, color:t.textDim }}>{doneCount}/{checklist.length}</span>}
                                                 </div>
                                                 {checklist.length>0 && (
@@ -4737,6 +4819,20 @@ const BUDGET_I18N = {
         csv_payer_from:"Payer/From", csv_amount_entered:"Amount entered", csv_currency_entered:"Currency entered",
         csv_amount_in:"Amount", csv_shared:"Shared", csv_split_maman:"Maman split %", csv_excl_balance:"Excluded from balance",
         contribution_lbl:"Contribution", expense_lbl:"Expense", yes_lbl:"Yes", no_lbl:"No",
+        per_month:"/month",
+        private_note:"This section contains personal financial information.",
+        show_budget:"👁 Show budget", hide_budget:"🙈 Hide",
+        envelope_title:"💙 Papa's budget — envelope tracking",
+        spent_cap:"Spent:", received_total:"Total received:", received_lbl:"received",
+        less_than_month:"less than a month", months_short:"months",
+        overspent_msg:"You spent {x} more than you received.",
+        low_msg:"Only {x} left", low_msg_months:" — about {n} months at the current rate",
+        disable_alert:"Disable alert", categories_lbl:"categories", recurring_lbl:"recurring",
+        me_lbl:"Me", excluded_lbl:"excluded", duplicate:"Duplicate",
+        stopped_lbl:"stopped", stop_recur:"Stop this transfer (keeps past months)",
+        delete_recur:"Delete (also erases past months)",
+        confirm_delete_recur:"Delete this recurring transfer AND all its past months? To simply stop it, use ⏹ instead.",
+        until_month:"Until (optional, included)",
     },
     fr:{
         tab_overview:"📅 Par mois", tab_expenses:"📋 Dépenses", tab_contribs:"💸 Contributions", tab_previsionnel:"🎯 Budget prévi",
@@ -4775,6 +4871,20 @@ const BUDGET_I18N = {
         csv_payer_from:"Payeur/De", csv_amount_entered:"Montant saisi", csv_currency_entered:"Devise saisie",
         csv_amount_in:"Montant", csv_shared:"Partagé", csv_split_maman:"Split Maman%", csv_excl_balance:"Exclu balance",
         contribution_lbl:"Contribution", expense_lbl:"Dépense", yes_lbl:"Oui", no_lbl:"Non",
+        per_month:"/mois",
+        private_note:"Cette section contient des informations financières personnelles.",
+        show_budget:"👁 Voir le budget", hide_budget:"🙈 Masquer",
+        envelope_title:"💙 Budget Papa — suivi de l'enveloppe",
+        spent_cap:"Dépensé :", received_total:"Reçu au total :", received_lbl:"reçu",
+        less_than_month:"moins d'un mois", months_short:"mois",
+        overspent_msg:"Tu as dépensé {x} de plus que ce que tu as reçu.",
+        low_msg:"Il te reste seulement {x}", low_msg_months:" — environ {n} mois au rythme actuel",
+        disable_alert:"Désactiver l'alerte", categories_lbl:"catégories", recurring_lbl:"récurrent",
+        me_lbl:"Moi", excluded_lbl:"exclu", duplicate:"Dupliquer",
+        stopped_lbl:"arrêté", stop_recur:"Arrêter ce virement (garde les mois passés)",
+        delete_recur:"Supprimer (efface aussi les mois passés)",
+        confirm_delete_recur:"Supprimer ce virement récurrent ET tous ses mois passés ? Pour juste l'arrêter, utilise plutôt ⏹.",
+        until_month:"Jusqu'à (optionnel, inclus)",
     }
 };
 
@@ -4795,7 +4905,9 @@ function genRecurring(recurring) {
     (recurring || []).forEach(r => {
         let d = new Date(r.startDate + "T12:00:00");
         d.setDate(1);
-        const endD = new Date(today + "T12:00:00");
+        // Generated up to today, or up to the end month (included) if the transfer was stopped
+        const lastKey = r.endDate && r.endDate < today ? r.endDate : today;
+        const endD = new Date(lastKey + "T12:00:00");
         while (d <= endD) {
             const dk = d.toISOString().slice(0,7) + "-01";
             result.push({ id:`rec_${r.id}_${dk}`, from:r.from, type:"virement", amount:r.amount, inputCurrency:r.inputCurrency, date:dk, note:r.note, isRecurring:true, recurringId:r.id });
@@ -4808,13 +4920,13 @@ function genRecurring(recurring) {
 function exportBudgetCSV(filteredExp, allContribs, toD, DCUR, bt) {
     const rows = [[bt("csv_type"),bt("csv_date"),bt("csv_desc_note"),bt("csv_category"),bt("csv_payer_from"),bt("csv_amount_entered"),bt("csv_currency_entered"),`${bt("csv_amount_in")} (${DCUR})`,bt("csv_shared"),bt("csv_split_maman"),bt("csv_excl_balance")]];
     [...allContribs].sort((a,b)=>a.date.localeCompare(b.date)).forEach(c => {
-        const fromLabel = c.from==="maman"?"Maman":c.from==="moi"?"Moi":c.from==="papa"?"Papa":c.from;
+        const fromLabel = c.from==="maman"?"Maman":c.from==="moi"?bt("me_lbl"):c.from==="papa"?"Papa":c.from;
         rows.push([bt("contribution_lbl"),c.date,c.note||"","",fromLabel,c.amount,c.inputCurrency,toD(c.amount,c.inputCurrency).toFixed(2),"","",""]);
     });
     [...filteredExp].sort((a,b)=>a.date.localeCompare(b.date)).forEach(e => {
         const catObj = BUDGET_CATS.find(c=>c.id===e.category);
         const cat = (catObj ? (typeof _LANG!=="undefined"&&_LANG==="en" ? catObj.en : catObj.fr) : null) || e.category;
-        const payer = e.paidBy==="maman"?"Maman":e.paidBy==="papa"?"Papa":"Moi";
+        const payer = e.paidBy==="maman"?"Maman":e.paidBy==="papa"?"Papa":bt("me_lbl");
         rows.push([bt("expense_lbl"),e.date,e.description||"",cat,payer,e.amount,e.inputCurrency,toD(e.amount,e.inputCurrency).toFixed(2),e.isShared?bt("yes_lbl"):bt("no_lbl"),e.isShared?(e.splitMaman??50):"",e.isShared&&e.excludeFromBalance?bt("yes_lbl"):""]);
     });
     const csv = rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
@@ -4873,6 +4985,13 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
     const virtualContribs   = genRecurring(recurringContribs);
     const allContribs       = [...contributions, ...virtualContribs];
     const categoryBudgets   = settings.categoryBudgets || {};
+    // Budget per category: legacy plain number (CHF) or { amount, currency }
+    const readCatBudget = id => {
+        const raw = categoryBudgets[id];
+        if (raw && typeof raw === "object") return { amount: Number(raw.amount) || 0, currency: raw.currency || "CHF" };
+        return { amount: Number(raw) || 0, currency: "CHF" };
+    };
+    const catBudgetD = id => { const b = readCatBudget(id); return toD(b.amount, b.currency); };
 
     // Semester filter
     const semInfo = semesters.find(s => s.id === semester);
@@ -4940,17 +5059,32 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
     const reimbs = reimbursements || [];
     const reimbToMaman = reimbs.filter(r=>r.to==="maman").reduce((s,r)=>s+toD(r.amount,r.currency),0);
     const reimbToPapa  = reimbs.filter(r=>r.to==="papa").reduce((s,r)=>s+toD(r.amount,r.currency),0);
-    const reimbToMoi   = reimbs.filter(r=>r.to==="moi").reduce((s,r)=>s+toD(r.amount,r.currency),0);
+    const sumReimb = list => list.reduce((s,r)=>s+toD(r.amount,r.currency),0);
+    const reimbMoiFromMaman = sumReimb(reimbs.filter(r=>r.to==="moi" && r.from==="maman"));
+    const reimbMoiFromPapa  = sumReimb(reimbs.filter(r=>r.to==="moi" && r.from==="papa"));
+    // Old reimbursements to "moi" didn't record who paid: allocate them to Maman's debt first,
+    // then Papa's (instead of counting them twice).
+    const reimbMoiLegacy    = sumReimb(reimbs.filter(r=>r.to==="moi" && !r.from));
+    const legacyOnMaman     = Math.min(reimbMoiLegacy, Math.max(0, moiDebtFromMaman - reimbMoiFromMaman));
     const netOwedToMaman = Math.max(0, netBalance - reimbToMaman);
     const netOwedToPapa  = Math.max(0, -netBalance - reimbToPapa);
-    const netMoiFromMaman = Math.max(0, moiDebtFromMaman - reimbToMoi);
-    const netMoiFromPapa  = Math.max(0, moiDebtFromPapa  - reimbToMoi);
+    const netMoiFromMaman = Math.max(0, moiDebtFromMaman - reimbMoiFromMaman - legacyOnMaman);
+    const netMoiFromPapa  = Math.max(0, moiDebtFromPapa  - reimbMoiFromPapa - (reimbMoiLegacy - legacyOnMaman));
 
     // Fixed expenses amortized monthly (TL, frais scolarité, etc.)
     const fixedExpenses = settings.fixedExpenses || [];
     const totalMonthlyFixed = fixedExpenses.reduce((s,f) => s + toD(f.amount, f.currency||"CHF") / (f.amortizeMonths||12), 0);
-    const totalMonthlyCats  = BUDGET_CATS_DATA.reduce((s,c) => s + toD(categoryBudgets[c.id]||0,"CHF"), 0);
+    const totalMonthlyCats  = BUDGET_CATS_DATA.reduce((s,c) => s + catBudgetD(c.id), 0);
     const totalMonthlyBudget = totalMonthlyCats + totalMonthlyFixed;
+
+    // Number of months covered by the selected period, to compare period totals with monthly budgets
+    const periodMonths = (() => {
+        const todayK = getTodayKey();
+        const endKey = semInfo && semInfo.end < todayK ? semInfo.end : todayK;
+        const startKey = semInfo ? semInfo.start : (filteredExpenses.map(e=>e.date).sort()[0] || endKey);
+        const [sy,sm] = startKey.split("-").map(Number), [ey,em] = endKey.split("-").map(Number);
+        return Math.max(1, (ey-sy)*12 + (em-sm) + 1);
+    })();
 
     const visibleExp = filteredExpenses
         .filter(e => (filterCat==="all"||e.category===filterCat) && (filterPayer==="all"||e.paidBy===filterPayer))
@@ -4966,13 +5100,13 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
     if (!visible) return (
         <div style={{ display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", height:"60vh", gap:16 }}>
             <div style={{ fontSize:52, filter:"blur(3px)", userSelect:"none" }}>💰</div>
-            <div style={{ fontSize:16, fontWeight:700, color:t.text }}>Budget Études</div>
+            <div style={{ fontSize:16, fontWeight:700, color:t.text }}>{tr("hdr_budget")}</div>
             <div style={{ fontSize:13, color:t.textSub, textAlign:"center", maxWidth:300, lineHeight:1.7 }}>
-                Cette section contient des informations financières personnelles.
+                {bt("private_note")}
             </div>
             <button onClick={onShow}
                     style={{ padding:"11px 28px", borderRadius:12, border:`1px solid rgba(16,185,129,0.4)`, background:"rgba(16,185,129,0.12)", color:COL, fontSize:14, fontWeight:700, cursor:"pointer", marginTop:8 }}>
-                👁 Voir le budget
+                {bt("show_budget")}
             </button>
         </div>
     );
@@ -4984,14 +5118,14 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
             <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
                 <button onClick={onHide}
                         style={{ padding:"7px 14px", borderRadius:10, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:12, cursor:"pointer", fontWeight:600 }}>
-                    🙈 Masquer
+                    {bt("hide_budget")}
                 </button>
                 <button onClick={() => onUpdateSettings({ displayCurrency: DCUR==="EUR"?"CHF":"EUR" })}
                         style={{ padding:"7px 16px", borderRadius:10, border:`1px solid rgba(16,185,129,0.4)`, background:"rgba(16,185,129,0.1)", color:COL, fontSize:13, fontWeight:700, cursor:"pointer" }}>
                     {DCUR==="EUR" ? "€ EUR → CHF" : "CHF → € EUR"}
                 </button>
                 <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:11, color:t.textSub }}>
-                    <span>1 CHF =</span>
+                    <span>{bt("exchange_rate")}</span>
                     {showRateEdit
                         ? <input autoFocus type="number" step="0.001" value={rateInput}
                                  onChange={e=>setRateInput(e.target.value)}
@@ -5011,7 +5145,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                 </select>
                 <button onClick={()=>exportBudgetCSV(filteredExpenses, filteredContribs, toD, DCUR, bt)}
                         style={{ padding:"7px 12px", borderRadius:10, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:11, cursor:"pointer", fontWeight:600, whiteSpace:"nowrap" }}>
-                    📥 Export CSV
+                    {bt("export_csv")}
                 </button>
                 <div style={{ marginLeft:"auto", fontSize:11, color:t.textDim }}>{bt("displayed_in")} <strong style={{color:COL}}>{DCUR}</strong></div>
             </div>
@@ -5036,9 +5170,9 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
             {papaTotal > 0 && (
                 <div style={{ ...s.card, padding:"14px 18px" }}>
                     <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:10 }}>
-                        <div style={{ fontSize:12, fontWeight:700, color:t.text }}>💙 Budget Papa — suivi de l'enveloppe</div>
+                        <div style={{ fontSize:12, fontWeight:700, color:t.text }}>{bt("envelope_title")}</div>
                         <div style={{ fontSize:12, fontWeight:800, color:remaining>=0?COL:"#f87171" }}>
-                            {remaining>=0 ? `${fmt(remaining)} restant` : `${fmt(Math.abs(remaining))} de dépassement`}
+                            {remaining>=0 ? `${fmt(remaining)} ${bt("left_lbl")}` : `${fmt(Math.abs(remaining))} ${bt("over_lbl")}`}
                         </div>
                     </div>
                     <div style={{ background:t.cardBdr, borderRadius:20, height:12, overflow:"hidden", marginBottom:8 }}>
@@ -5049,17 +5183,17 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                         }} />
                     </div>
                     <div style={{ display:"flex", justifyContent:"space-between", fontSize:11, color:t.textSub }}>
-                        <span>Dépensé : <strong style={{color:t.text}}>{fmt(totalExp)}</strong></span>
-                        <span style={{ color:t.textTiny }}>{totalContrib>0?(totalExp/totalContrib*100).toFixed(0):0}% de l'enveloppe</span>
-                        <span>Reçu au total : <strong style={{color:t.text}}>{fmt(totalContrib)}</strong></span>
+                        <span>{bt("spent_cap")} <strong style={{color:t.text}}>{fmt(totalExp)}</strong></span>
+                        <span style={{ color:t.textTiny }}>{totalContrib>0?(totalExp/totalContrib*100).toFixed(0):0}{bt("of_envelope")}</span>
+                        <span>{bt("received_total")} <strong style={{color:t.text}}>{fmt(totalContrib)}</strong></span>
                     </div>
                     {monthsLeft !== null && avgMonthly > 0 && (
                         <div style={{ marginTop:8, padding:"7px 10px", borderRadius:8, background: monthsLeft<2?"rgba(248,113,113,0.08)":monthsLeft<4?"rgba(249,115,22,0.08)":"rgba(16,185,129,0.06)", border:`1px solid ${monthsLeft<2?"rgba(248,113,113,0.2)":monthsLeft<4?"rgba(249,115,22,0.2)":"rgba(16,185,129,0.1)"}` }}>
                             <div style={{ fontSize:11, color:t.textSub }}>
                                 📊 <strong style={{ color: monthsLeft<2?"#f87171":monthsLeft<4?"#f97316":COL }}>
-                                    {monthsLeft < 1 ? `moins d'un mois` : `~${monthsLeft.toFixed(1)} mois`} restants
+                                    {monthsLeft < 1 ? bt("less_than_month") : `~${monthsLeft.toFixed(1)} ${bt("months_left_lbl")}`}
                                 </strong>
-                                {" "}au rythme actuel ({fmt(avgMonthly)}/mois sur {last3.length} mois)
+                                {" "}{bt("at_rate_lbl")} ({fmt(avgMonthly)}{bt("per_month")} · {last3.length} {bt("months_short")})
                             </div>
                         </div>
                     )}
@@ -5067,7 +5201,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                         <div style={{ marginTop:8, fontSize:11, color:t.textDim, borderTop:`1px solid ${t.divider}`, paddingTop:7, display:"flex", gap:12, flexWrap:"wrap" }}>
                             {papaContrib>0  && <span>💙 Papa : <strong style={{color:"#60a5fa"}}>{fmt(papaContrib)}</strong></span>}
                             {mamanContrib>0 && <span>💗 Maman : <strong style={{color:"#f472b6"}}>{fmt(mamanContrib)}</strong></span>}
-                            {moiContrib>0   && <span>🙋 Moi : <strong style={{color:"#a78bfa"}}>{fmt(moiContrib)}</strong></span>}
+                            {moiContrib>0   && <span>🙋 {bt("me_lbl")} : <strong style={{color:"#a78bfa"}}>{fmt(moiContrib)}</strong></span>}
                         </div>
                     )}
                 </div>
@@ -5083,13 +5217,13 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                         </div>
                         <div style={{ fontSize:11, color:t.textSub }}>
                             {remaining < 0
-                                ? `Tu as dépensé ${fmt(Math.abs(remaining))} de plus que ce que tu as reçu.`
-                                : `Il te reste seulement ${fmt(remaining)}${monthsLeft ? ` — environ ${monthsLeft.toFixed(1)} mois au rythme actuel` : ""}.`
+                                ? bt("overspent_msg").replace("{x}", fmt(Math.abs(remaining)))
+                                : bt("low_msg").replace("{x}", fmt(remaining)) + (monthsLeft ? bt("low_msg_months").replace("{n}", monthsLeft.toFixed(1)) : "") + "."
                             }
                         </div>
                     </div>
                     <button onClick={()=>onUpdateSettings({alertThreshold:(settings.alertThreshold??500)<=0?500:0})}
-                            title="Désactiver l'alerte"
+                            title={bt("disable_alert")}
                             style={{ background:"none", border:"none", color:t.textTiny, cursor:"pointer", fontSize:13, padding:"2px 4px", flexShrink:0, opacity:0.5 }}
                             onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.5"}>✕</button>
                 </div>
@@ -5121,20 +5255,20 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                 ))}
                                 <circle cx={CX} cy={CY} r={r-2} fill={t.card} />
                                 <text x={CX} y={CY-7} textAnchor="middle" fill={t.text} fontSize={11} fontWeight={700}>{catTotals.length}</text>
-                                <text x={CX} y={CY+8} textAnchor="middle" fill={t.textSub} fontSize={9}>catégories</text>
+                                <text x={CX} y={CY+8} textAnchor="middle" fill={t.textSub} fontSize={9}>{bt("categories_lbl")}</text>
                             </svg>
                             <div style={{ flex:1, display:"grid", gap:7, minWidth:160 }}>
                                 {catTotals.map(cat => {
                                     const pct = totalExp > 0 ? cat.total/totalExp*100 : 0;
-                                    const budgetAmt = toD(categoryBudgets[cat.id]||0,"CHF");
-                                    const over = budgetAmt > 0 && cat.total > budgetAmt;
+                                    const periodBudget = catBudgetD(cat.id) * periodMonths;
+                                    const over = periodBudget > 0 && cat.total > periodBudget;
                                     return (
                                         <div key={cat.id} style={{ display:"flex", alignItems:"center", gap:8 }}>
                                             <div style={{ width:10, height:10, borderRadius:3, background:cat.color, flexShrink:0 }} />
                                             <span style={{ fontSize:11, color:t.textSub, flex:1 }}>{cat.icon} {catLabel(cat)}</span>
                                             <span style={{ fontSize:11, color:over?"#f87171":t.textTiny }}>{pct.toFixed(0)}%</span>
                                             <span style={{ fontSize:12, fontWeight:700, color:over?"#f87171":t.text }}>{fmt(cat.total)}</span>
-                                            {over && <span style={{ fontSize:9, color:"#f87171" }}>▲</span>}
+                                            {over && <span title={`${bt("budget_label")} ${fmt(catBudgetD(cat.id))} × ${periodMonths} ${bt("months_short")} = ${fmt(periodBudget)}`} style={{ fontSize:9, color:"#f87171" }}>▲</span>}
                                         </div>
                                     );
                                 })}
@@ -5193,7 +5327,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                             {reimbs.map(r=>(
                                 <div key={r.id} style={{ display:"flex", gap:8, alignItems:"center", fontSize:11, color:t.textDim, padding:"2px 0" }}>
                                     <span>{r.date}</span>
-                                    <span>→ {r.to==="maman"?"💗 Maman":r.to==="papa"?"💙 Papa":"🙋"}</span>
+                                    <span>→ {r.to==="maman"?"💗 Maman":r.to==="papa"?"💙 Papa":`🙋 ${bt("me_lbl")}${r.from==="maman"?" ← Maman":r.from==="papa"?" ← Papa":""}`}</span>
                                     <span style={{ fontWeight:700, color:COL }}>{fmt(toD(r.amount,r.currency))}</span>
                                     {r.note && <span style={{ flex:1, fontStyle:"italic", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.note}</span>}
                                     <button onClick={()=>onDeleteReimb(r.id)} style={{ background:"none", border:"none", color:t.delColor, cursor:"pointer", fontSize:11, opacity:0.4, padding:"0 2px" }}
@@ -5223,13 +5357,13 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                         const mRecv  = mCon.reduce((s,c)=>s+toD(c.amount,c.inputCurrency),0);
                         const isOpen = expandedMonths[mk] !== false;
                         const [yr, mo] = mk.split("-");
-                        const mLabel = new Date(Number(yr),Number(mo)-1,1).toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
+                        const mLabel = new Date(Number(yr),Number(mo)-1,1).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{month:"long",year:"numeric"});
                         return (
                             <div key={mk} style={{ ...s.card, overflow:"hidden" }}>
                                 <div onClick={()=>setExpandedMonths(p=>({...p,[mk]:!isOpen}))}
                                      style={{ padding:"12px 16px", display:"flex", alignItems:"center", gap:12, cursor:"pointer" }}>
                                     <span style={{ fontSize:12, fontWeight:700, color:t.text, flex:1, textTransform:"capitalize" }}>{mLabel}</span>
-                                    {mRecv>0 && <span style={{ fontSize:11, color:COL, fontWeight:600 }}>+{fmt(mRecv)} reçu</span>}
+                                    {mRecv>0 && <span style={{ fontSize:11, color:COL, fontWeight:600 }}>+{fmt(mRecv)} {bt("received_lbl")}</span>}
                                     <span style={{ fontSize:12, fontWeight:700, color:"#f97316" }}>−{fmt(mTotal)}</span>
                                     <span style={{ fontSize:12, fontWeight:700, color:mRecv-mTotal>=0?COL:"#f87171" }}>{mRecv-mTotal>=0?"Net +":"Net −"}{fmt(Math.abs(mRecv-mTotal))}</span>
                                     <span style={{ fontSize:11, color:t.textTiny }}>{isOpen?"▲":"▼"}</span>
@@ -5238,11 +5372,11 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                     <div style={{ borderTop:`1px solid ${t.divider}`, padding:"8px 16px 12px", display:"grid", gap:4 }}>
                                         {mCon.map(c=>{
                                             const cIcon = c.from==="maman"?"💗":c.from==="moi"?"🙋":"💙";
-                                            const cName = c.from==="maman"?"Maman":c.from==="moi"?"Moi":c.from==="papa"?"Papa":c.from;
+                                            const cName = c.from==="maman"?"Maman":c.from==="moi"?bt("me_lbl"):c.from==="papa"?"Papa":c.from;
                                             return (
                                                 <div key={c.id} style={{ display:"flex", gap:8, alignItems:"center", padding:"4px 0" }}>
                                                     <span style={{ fontSize:13 }}>{cIcon}</span>
-                                                    <span style={{ flex:1, fontSize:12, color:t.textSub }}>{cName}{c.note?` — ${c.note}`:""}{c.isRecurring?" (récurrent)":""}</span>
+                                                    <span style={{ flex:1, fontSize:12, color:t.textSub }}>{cName}{c.note?` — ${c.note}`:""}{c.isRecurring?` (${bt("recurring_lbl")})`:""}</span>
                                                     <span style={{ fontSize:12, fontWeight:700, color:COL }}>+{fmt(toD(c.amount,c.inputCurrency))}</span>
                                                 </div>
                                             );
@@ -5254,7 +5388,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                                 <div key={e.id} style={{ display:"flex", gap:8, alignItems:"center", padding:"4px 0" }}>
                                                     <span style={{ fontSize:13 }}>{cat?.icon||"💼"}</span>
                                                     <span style={{ flex:1, fontSize:12, color:t.text }}>{e.description}</span>
-                                                    <span style={{ fontSize:10, padding:"1px 6px", borderRadius:20, background:`${pc}18`, color:pc }}>{e.paidBy==="maman"?"Maman":e.paidBy==="papa"?"Papa":"Moi"}</span>
+                                                    <span style={{ fontSize:10, padding:"1px 6px", borderRadius:20, background:`${pc}18`, color:pc }}>{e.paidBy==="maman"?"Maman":e.paidBy==="papa"?"Papa":bt("me_lbl")}</span>
                                                     <span style={{ fontSize:12, fontWeight:700, color:t.text }}>−{fmt(toD(e.amount,e.inputCurrency))}</span>
                                                 </div>
                                             );
@@ -5279,7 +5413,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                             <option value="all">{bt("all_payers")}</option>
                             <option value="maman">💗 Maman</option>
                             <option value="papa">💙 Papa</option>
-                            <option value="moi">🙋 Moi</option>
+                            <option value="moi">🙋 {bt("me_lbl")}</option>
                         </select>
                         {(filterCat!=="all"||filterPayer!=="all") && (
                             <span style={{ fontSize:12, color:t.textSub }}>{bt("sub_total")} <strong style={{color:t.text}}>{fmt(visibleExp.reduce((s,e)=>s+toD(e.amount,e.inputCurrency),0))}</strong></span>
@@ -5299,7 +5433,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                         {visibleExp.map(e => {
                             const cat=BUDGET_CATS.find(c=>c.id===e.category);
                             const pc=e.paidBy==="maman"?"#f472b6":e.paidBy==="papa"?"#60a5fa":COL;
-                            const pl=e.paidBy==="maman"?"Maman":e.paidBy==="papa"?"Papa":"Moi";
+                            const pl=e.paidBy==="maman"?"Maman":e.paidBy==="papa"?"Papa":bt("me_lbl");
                             return (
                                 <div key={e.id} style={{ ...s.card, padding:"10px 14px", display:"flex", gap:10, alignItems:"center" }}>
                                     <span style={{ fontSize:18, flexShrink:0 }}>{cat?.icon||"💼"}</span>
@@ -5309,7 +5443,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                             <span style={{ fontSize:10, color:t.textSub }}>{e.date}</span>
                                             <span style={{ fontSize:10, padding:"1px 7px", borderRadius:20, background:"rgba(16,185,129,0.08)", color:COL, border:"1px solid rgba(16,185,129,0.2)" }}>{catLabel(cat)||e.category}</span>
                                             <span style={{ fontSize:10, padding:"1px 7px", borderRadius:20, background:`${pc}18`, color:pc }}>{pl}</span>
-                                            {e.isShared && <span style={{ fontSize:10, color:t.textTiny }}>⚖️ {e.splitMaman??50}%/{100-(e.splitMaman??50)}%{e.excludeFromBalance?" · exclu":""}</span>}
+                                            {e.isShared && <span style={{ fontSize:10, color:t.textTiny }}>⚖️ {e.splitMaman??50}%/{100-(e.splitMaman??50)}%{e.excludeFromBalance?` · ${bt("excluded_lbl")}`:""}</span>}
                                             {e.note && <span style={{ fontSize:10, color:t.textDim, fontStyle:"italic" }}>"{e.note}"</span>}
                                         </div>
                                     </div>
@@ -5319,11 +5453,11 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                     </div>
                                     <div style={{ display:"flex", flexDirection:"column", gap:2, flexShrink:0 }}>
                                         <button onClick={()=>{setEditExp(e);setShowExpForm(true);}}
-                                                title="Modifier / Edit"
+                                                title={bt("modify")}
                                                 style={{ background:"none", border:"none", color:t.textSub, cursor:"pointer", fontSize:11, opacity:0.45, padding:"2px 4px" }}
                                                 onMouseEnter={el=>el.currentTarget.style.opacity="1"} onMouseLeave={el=>el.currentTarget.style.opacity="0.45"}>✏️</button>
                                         <button onClick={()=>onAddExpense({...e, id:uid(), date:getTodayKey()})}
-                                                title="Dupliquer / Duplicate"
+                                                title={bt("duplicate")}
                                                 style={{ background:"none", border:"none", color:t.textSub, cursor:"pointer", fontSize:11, opacity:0.4, padding:"2px 4px" }}
                                                 onMouseEnter={el=>el.currentTarget.style.opacity="1"} onMouseLeave={el=>el.currentTarget.style.opacity="0.4"}>⧉</button>
                                         <button onClick={()=>onDeleteExpense(e.id)}
@@ -5360,15 +5494,22 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                 <span style={{ fontSize:14 }}>{r.from==="maman"?"💗":"💙"}</span>
                                 <div style={{ flex:1 }}>
                                     <span style={{ fontSize:12, fontWeight:600, color:r.from==="maman"?"#f472b6":"#60a5fa" }}>{r.from==="maman"?"Maman":"Papa"}</span>
-                                    <span style={{ fontSize:11, color:t.textSub }}> — {r.amount} {r.inputCurrency}/mois depuis {r.startDate?.slice(0,7)}</span>
+                                    <span style={{ fontSize:11, color:t.textSub }}> — {r.amount} {r.inputCurrency}{bt("per_month")} · {r.startDate?.slice(0,7)} → {r.endDate ? r.endDate.slice(0,7) : "…"}</span>
+                                    {r.endDate && <span style={{ fontSize:10, color:t.textTiny }}> ({bt("stopped_lbl")})</span>}
                                     {r.note && <span style={{ fontSize:11, color:t.textDim }}> · {r.note}</span>}
                                 </div>
-                                <span style={{ fontSize:12, fontWeight:700, color:COL }}>+{fmt(toD(r.amount,r.inputCurrency))}/mois</span>
+                                <span style={{ fontSize:12, fontWeight:700, color:COL }}>+{fmt(toD(r.amount,r.inputCurrency))}{bt("per_month")}</span>
                                 <button onClick={()=>{setEditRecur(r);setShowRecurForm(true);}}
-                                        title="Modifier / Edit"
+                                        title={bt("modify")}
                                         style={{ background:"none", border:"none", color:t.textSub, cursor:"pointer", fontSize:11, opacity:0.45, padding:"2px 4px" }}
                                         onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.45"}>✏️</button>
-                                <button onClick={()=>onUpdateSettings({recurringContribs:(settings.recurringContribs||[]).filter(x=>x.id!==r.id)})}
+                                {!r.endDate && (
+                                    <button onClick={()=>onUpdateSettings({recurringContribs:(settings.recurringContribs||[]).map(x=>x.id===r.id?{...x,endDate:curMonth+"-01"}:x)})}
+                                            title={bt("stop_recur")}
+                                            style={{ background:"none", border:"none", color:t.textSub, cursor:"pointer", fontSize:11, opacity:0.45, padding:"2px 4px" }}
+                                            onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.45"}>⏹</button>
+                                )}
+                                <button title={bt("delete_recur")} onClick={()=>{ if (window.confirm(bt("confirm_delete_recur"))) onUpdateSettings({recurringContribs:(settings.recurringContribs||[]).filter(x=>x.id!==r.id)}); }}
                                         style={{ background:"none", border:"none", color:t.delColor, cursor:"pointer", fontSize:12, opacity:0.4, padding:"2px 4px" }}
                                         onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.4"}>✕</button>
                             </div>
@@ -5390,8 +5531,8 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                     <span style={{ fontSize:16, flexShrink:0 }}>{c.from==="maman"?"💗":c.from==="moi"?"🙋":"💙"}</span>
                                     <div style={{ flex:1, minWidth:0 }}>
                                         <div style={{ fontSize:12, fontWeight:700, color:c.from==="maman"?"#f472b6":c.from==="moi"?"#a78bfa":"#60a5fa" }}>
-                                            {c.from==="maman"?"Maman":c.from==="moi"?"Moi":c.from==="papa"?"Papa":c.from}
-                                            <span style={{ fontSize:10, color:t.textSub, fontWeight:400, marginLeft:5 }}>{c.type==="virement"?"virement":c.type==="revenu"?"revenu":"somme"} · {c.date}</span>
+                                            {c.from==="maman"?"Maman":c.from==="moi"?bt("me_lbl"):c.from==="papa"?"Papa":c.from}
+                                            <span style={{ fontSize:10, color:t.textSub, fontWeight:400, marginLeft:5 }}>{c.type==="virement"?bt("transfer"):c.type==="revenu"?bt("income").split(" / ")[0]:bt("lump")} · {c.date}</span>
                                         </div>
                                         {c.note && <div style={{ fontSize:11, color:t.textDim, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{c.note}</div>}
                                     </div>
@@ -5429,7 +5570,8 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                     {/* Budgets mensuels par catégorie */}
                     <div style={{ fontSize:12, fontWeight:700, color:t.text }}>{bt("monthly_budget")}</div>
                     {BUDGET_CATS_DATA.map(cat => {
-                        const budget = toD(categoryBudgets[cat.id]||0,"CHF");
+                        const { amount: budgetAmt, currency: budgetCur } = readCatBudget(cat.id);
+                        const budget = toD(budgetAmt, budgetCur);
                         const spent  = expenses.filter(e=>e.category===cat.id&&e.date.startsWith(curMonth)).reduce((s,e)=>s+toD(e.amount,e.inputCurrency),0);
                         const pct    = budget>0 ? Math.min(100,spent/budget*100) : 0;
                         const over   = budget>0 && spent>budget;
@@ -5441,11 +5583,16 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                     <div style={{ flex:1, fontSize:12, fontWeight:700, color:t.text }}>{catLabel(cat)}</div>
                                     <div style={{ display:"flex", alignItems:"center", gap:5 }}>
                                         <input type="number" min="0" step="10"
-                                               value={categoryBudgets[cat.id]||""}
-                                               onChange={e=>onUpdateSettings({categoryBudgets:{...categoryBudgets,[cat.id]:Number(e.target.value)||0}})}
+                                               value={budgetAmt||""}
+                                               onChange={e=>onUpdateSettings({categoryBudgets:{...categoryBudgets,[cat.id]:{amount:Number(e.target.value)||0,currency:budgetCur}}})}
                                                placeholder="0"
-                                               style={{ ...s.input, width:85, fontSize:12, padding:"3px 7px" }} />
-                                        <span style={{ fontSize:10, color:t.textSub }}>CHF/mois</span>
+                                               style={{ ...s.input, width:70, fontSize:12, padding:"3px 7px" }} />
+                                        <select value={budgetCur}
+                                                onChange={e=>onUpdateSettings({categoryBudgets:{...categoryBudgets,[cat.id]:{amount:budgetAmt,currency:e.target.value}}})}
+                                                style={{ ...s.sel, fontSize:10, padding:"2px 4px", width:52 }}>
+                                            <option>CHF</option><option>EUR</option>
+                                        </select>
+                                        <span style={{ fontSize:10, color:t.textSub }}>{bt("per_month")}</span>
                                     </div>
                                 </div>
                                 {budget>0 ? (
@@ -5499,7 +5646,7 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                         const lang = typeof _LANG!=="undefined"&&_LANG==="en"?"en":"fr";
                         const AL = { en:{"12":"÷12 months","9":"÷9 months (acad. yr)","6":"÷6 months","5":"÷5 months (sem.)","1":"fixed/month"},
                                      fr:{"12":"÷12 mois","9":"÷9 mois (an. acad.)","6":"÷6 mois","5":"÷5 mois (sem.)","1":"fixe/mois"} };
-                        const amortLabel = AL[lang][String(f.amortizeMonths||12)]||`÷${f.amortizeMonths} mois`;
+                        const amortLabel = AL[lang][String(f.amortizeMonths||12)]||`÷${f.amortizeMonths} ${bt("months_short")}`;
                         return (
                             <div key={f.id} style={{ ...s.card, padding:"12px 15px", display:"flex", gap:10, alignItems:"center" }}>
                                 <span style={{ fontSize:16, flexShrink:0 }}>{cat?.icon||"📌"}</span>
@@ -5511,10 +5658,10 @@ function BudgetView({ expenses, contributions, reimbursements, settings, onAddEx
                                 </div>
                                 <div style={{ textAlign:"right", flexShrink:0 }}>
                                     <div style={{ fontSize:15, fontWeight:800, color:COL }}>{fmt(perMonth)}</div>
-                                    <div style={{ fontSize:9, color:t.textTiny }}>/mois</div>
+                                    <div style={{ fontSize:9, color:t.textTiny }}>{bt("per_month")}</div>
                                 </div>
                                 <button onClick={()=>{setEditFixed(f);setShowAnnualForm(true);}}
-                                        title="Modifier / Edit"
+                                        title={bt("modify")}
                                         style={{ background:"none", border:"none", color:t.textSub, cursor:"pointer", fontSize:11, opacity:0.45, padding:"2px 4px", flexShrink:0 }}
                                         onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.45"}>✏️</button>
                                 <button onClick={()=>onUpdateSettings({fixedExpenses:fixedExpenses.filter(x=>x.id!==f.id)})}
@@ -5533,15 +5680,16 @@ function ReimbForm({ netToMaman, netToPapa, netFromMaman, netFromPapa, DCUR, bt,
     const opts = [];
     if (netToMaman  > 0.5) opts.push({ value:"maman", label:`💗 Maman (${fmt(netToMaman)})` });
     if (netToPapa   > 0.5) opts.push({ value:"papa",  label:`💙 Papa (${fmt(netToPapa)})` });
-    if (netFromMaman> 0.5) opts.push({ value:"moi-maman", label:`🙋 Moi ← Maman (${fmt(netFromMaman)})` });
-    if (netFromPapa > 0.5) opts.push({ value:"moi-papa",  label:`🙋 Moi ← Papa (${fmt(netFromPapa)})` });
+    if (netFromMaman> 0.5) opts.push({ value:"moi-maman", label:`🙋 ${bt("me_lbl")} ← Maman (${fmt(netFromMaman)})` });
+    if (netFromPapa > 0.5) opts.push({ value:"moi-papa",  label:`🙋 ${bt("me_lbl")} ← Papa (${fmt(netFromPapa)})` });
     const [form, setForm] = useState({ to: opts[0]?.value||"maman", amount:"", note:"" });
     const up = (k,v) => setForm(f=>({...f,[k]:v}));
     const handleSave = () => {
         const amt = parseFloat(form.amount);
         if (!amt || amt <= 0) return;
-        const to = form.to.startsWith("moi") ? "moi" : form.to;
-        onSave({ to, amount:amt, note:form.note });
+        // "moi-maman" → to:"moi", from:"maman" (who reimbursed me)
+        const [to, from] = form.to.split("-");
+        onSave(from ? { to, from, amount:amt, note:form.note } : { to, amount:amt, note:form.note });
     };
     return (
         <div style={{ display:"grid", gap:8 }}>
@@ -5617,7 +5765,7 @@ function FixedExpenseForm({ initialData, bt, catLabel, onSave, onCancel, s, t, C
             </div>
             {preview !== null && (
                 <div style={{ padding:"8px 12px", borderRadius:8, background:"rgba(16,185,129,0.08)", fontSize:12, color:"#10b981", fontWeight:700 }}>
-                    {isEn?"→ Monthly share:":"→ Part mensuelle :"} {preview.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})} {form.currency}/mois
+                    {isEn?"→ Monthly share:":"→ Part mensuelle :"} {preview.toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})} {form.currency}{bt("per_month")}
                 </div>
             )}
             <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
@@ -5652,6 +5800,11 @@ function RecurringForm({ initialData, onSave, onCancel, s, t, COL, bt }) {
                            style={{ ...s.input, width:"100%", fontSize:12, padding:"5px 8px", boxSizing:"border-box" }} />
                 </div>
             </div>
+            <div>
+                <label style={{ fontSize:11, color:t.textSub, display:"block", marginBottom:3 }}>{bt("until_month")}</label>
+                <input type="month" value={form.endDate?.slice(0,7)||""} onChange={e=>up("endDate",e.target.value?e.target.value+"-01":null)}
+                       style={{ ...s.input, width:"100%", fontSize:12, padding:"5px 8px", boxSizing:"border-box" }} />
+            </div>
             <div style={{ display:"grid", gridTemplateColumns:"1fr auto", gap:8 }}>
                 <input type="number" min="0" step="0.01" value={form.amount} onChange={e=>up("amount",e.target.value)}
                        placeholder={bt("monthly_amount_ph")} style={{ ...s.input, fontSize:12, padding:"5px 8px" }} />
@@ -5685,7 +5838,7 @@ function ContribForm({ onSave, onCancel, s, t, COL, bt }) {
                     <select value={form.from} onChange={e=>up("from",e.target.value)} style={{ ...s.sel, width:"100%" }}>
                         <option value="papa">💙 Papa</option>
                         <option value="maman">💗 Maman</option>
-                        <option value="moi">🙋 Moi ({bt("income").split(" / ")[0]})</option>
+                        <option value="moi">🙋 {bt("me_lbl")} ({bt("income").split(" / ")[0]})</option>
                     </select>
                 </div>
                 <div>
@@ -5770,7 +5923,7 @@ function ExpenseForm({ initialData, onSave, onCancel, s, t, COL, bt }) {
                     <select value={form.paidBy} onChange={e=>up("paidBy",e.target.value)} style={{ ...s.sel, width:"100%" }}>
                         <option value="maman">💗 Maman</option>
                         <option value="papa">💙 Papa</option>
-                        <option value="moi">🙋 Moi</option>
+                        <option value="moi">🙋 {bt("me_lbl")}</option>
                     </select>
                 </div>
             </div>

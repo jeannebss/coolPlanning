@@ -63,7 +63,8 @@ An all-in-one personal planning app, built with React + Vite.
 | `/` or `Ctrl+K` | Global search |
 | `N` | Quick add |
 | `Ctrl+Z` | Undo last deletion |
-| `1` – `9` | Navigate between tabs |
+| `1` – `9`, `0` | Navigate between tabs (`0` = Budget) |
+| `M` | Movies & Series |
 | `Esc` | Close modals |
 
 ---
@@ -106,8 +107,10 @@ coolplanning/
 
 ## 💾 Data
 
-- Auto-save to `localStorage`
-- Optional sync via `POST /api/save` and `GET /api/load`
+- Every change is written to `localStorage` immediately: the local copy is the source of truth and is always the one shown at startup
+- In dev, it is also mirrored to `coolplanning-data.json` through `POST /api/save` (atomic write), used as a fallback when the browser has no local data
+- A daily copy of the file is kept in `backups/` (last 30 days)
+- The header shows what is saved (local only, or local + file)
 - Export as **JSON**, **CSV** or **PDF**
 - JSON import
 
