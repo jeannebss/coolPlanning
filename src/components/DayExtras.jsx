@@ -167,7 +167,7 @@ export function StarsCard({ data, dayKey, todayKey, onPickDay, s, t, delay }) {
     return (
         <GlassCard s={s} delay={delay} label={L("Le mois en étoiles", "The month in stars")}>
             <CardTitle main={monthName.charAt(0).toUpperCase() + monthName.slice(1)} accent={L("en étoiles", "in stars")} right={`${lit} ${lit > 1 ? L("jours qui brillent", "shining days") : L("jour qui brille", "shining day")}`} t={t} />
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(7,minmax(0,1fr))", gap:5 }}>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(7,minmax(0,1fr))", gap:5, maxWidth:380, margin:"0 auto" }}>
                 {DOW_SHORT().map(x => <span key={x} style={{ fontSize:10, color:t.textDim, textAlign:"center" }}>{x}</span>)}
                 {Array.from({ length:offset }, (_, i) => <span key={`e${i}`} />)}
                 {days.map((x, i) => (
@@ -194,7 +194,7 @@ export function StarsCard({ data, dayKey, todayKey, onPickDay, s, t, delay }) {
 
 // ── Agenda: timed and repeating events ────────────────────────────────────────
 
-export function AgendaCard({ events, dayKey, onAdd, onSkip, onDelete, s, t, delay }) {
+export function AgendaCard({ events, sessions = [], dayKey, onAdd, onSkip, onDelete, s, t, delay }) {
     const list = eventsOn(events, dayKey);
     const [title, setTitle] = useState("");
     const [time, setTime] = useState("");
@@ -209,8 +209,19 @@ export function AgendaCard({ events, dayKey, onAdd, onSkip, onDelete, s, t, dela
     const repLabel = e => !e.repeat ? "" : e.repeat.length === 7 ? L("tous les jours", "every day") : (L("chaque ", "every ") + e.repeat.map(i => DOW_SHORT()[i]).join(" · "));
     return (
         <GlassCard s={s} delay={delay} label={L("Agenda", "Calendar")}>
-            <CardTitle main={L("Agenda", "Calendar")} right={list.length ? `${list.length}` : ""} t={t} />
-            {list.length === 0
+            <CardTitle main={L("Agenda", "Calendar")} right={list.length + sessions.length ? `${list.length + sessions.length}` : ""} t={t} />
+            {sessions.length > 0 && (
+                <div style={{ display:"grid", gap:6, marginBottom:6 }}>
+                    {sessions.map(cs => (
+                        <div key={cs.courseId + cs.slotId} style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 12px", borderRadius:14, background:t.inp, opacity: cs.done ? 0.6 : 1 }}>
+                            <span style={{ minWidth:42, fontSize:13, color:t.textSub, fontVariantNumeric:"tabular-nums" }}>{cs.startTime}</span>
+                            <span style={{ width:9, height:9, borderRadius:"50%", flexShrink:0, background:cs.courseColor || "#60a5fa" }} />
+                            <span style={{ flex:1, minWidth:0, fontSize:13, color:t.text, textDecoration: cs.done ? "line-through" : "none" }}>{cs.courseEmoji} {cs.courseName} <span style={{ fontSize:11, color:t.textDim }}>· {cs.type} · {cs.endTime}</span></span>
+                        </div>
+                    ))}
+                </div>
+            )}
+            {list.length === 0 && sessions.length === 0
                 ? <p style={{ margin:"0 0 10px", fontSize:13, color:t.textSub }}>{L("Rien de prévu. Essaie « yoga jeu 19h » dans l'ajout rapide.", "Nothing booked. Try “yoga Thu 7pm” in quick add.")}</p>
                 : <div style={{ display:"grid", gap:6, marginBottom:10 }}>
                     {list.map(e => (
@@ -248,7 +259,8 @@ export function YearGoalCard({ goals, onChange, onAddStep, s, t, delay }) {
     const key = JSON.stringify(goals);
     const [seen, setSeen] = useState(key);
     if (key !== seen) { setSeen(key); setG(goals); }
-    const year = new Date().getFullYear();
+    // from December on, the goals are already about next year
+    const now = new Date(), year = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
     const field = (key, label, ph) => (
         <label style={{ display:"grid", gap:4, fontSize:12, color:t.textSub }}>
             {label}

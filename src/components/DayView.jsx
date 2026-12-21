@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { AgendaCard, DayHero, SleepCard, StarsCard, WaterCard, YearGoalCard } from "./DayExtras.jsx";
 import { GoalItem } from "./GoalItem.jsx";
 import { TimelineView } from "./TimelineView.jsx";
-import { CatProgressBars, GoalFilters, PresetPanel, StatCard } from "./common.jsx";
-import { CATEGORIES, CAT_ICONS, PRIORITIES, catCol, defaultCatId, priCol } from "../lib/categories.js";
+import { CatProgressBars, GoalFilters, PresetPanel } from "./common.jsx";
+import { CATEGORIES, CAT_ICONS, PRIORITIES, defaultCatId } from "../lib/categories.js";
 import { EXAM_TYPES, SCORE_MIN_L1, SCORE_MIN_L2, SCORE_MIN_L3, SCORE_TARGET } from "../lib/constants.js";
 import { L, tr } from "../lib/i18n.js";
 import { MEAL_SLOTS } from "../lib/recipes.js";
@@ -75,17 +74,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
 
     return (
         <div className="fi">
-            <DayHero name={x.name} onQuickAdd={x.onQuickAdd} t={t} />
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))", gap:16, marginBottom:18, alignItems:"start" }}>
-                <WaterCard water={x.water} goal={x.waterGoal} onAdd={x.onWater} s={s} t={t} delay={200} />
-                <SleepCard sleep={x.sleep} onChange={x.onSleep} s={s} t={t} delay={260} />
-                <StarsCard data={x.data} dayKey={dayKey} todayKey={todayKey} onPickDay={x.onPickDay} s={s} t={t} delay={320} />
-            </div>
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))", gap:12, marginBottom:upcomingExams&&upcomingExams.length>0?12:22 }}>
-                <StatCard label={tr("planned_tasks")} value={goals.length}      color={t.isDark===false?"#4338ca":"#818cf8"}   delay={0}    t={t} />
-                <StatCard label={tr("done_lbl")}        value={done}              color={catCol("sport",t)} delay={0.05} t={t} />
-                <StatCard label={tr("remaining")}         value={goals.length-done} color={priCol("mid",t)}   delay={0.1}  t={t} />
-            </div>
+            {x.weekStrip}
             {/* Upcoming exams strip */}
             {upcomingExams && upcomingExams.length > 0 && (
                 <div style={{ marginBottom:18, display:"flex", flexWrap:"wrap", gap:7 }}>
@@ -289,10 +278,6 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                     <CatProgressBars goals={goals} t={t} />
                 </div>
                 {showPresets && <PresetPanel habits={habits} habitsDone={habitsDone} habitsData={habitsData} dayKey={dayKey} onToggle={onToggleHabit} label={tr("preset_habits_label")} s={s} t={t} />}
-            </div>
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, marginTop:18, alignItems:"start" }}>
-                <AgendaCard events={x.events} dayKey={dayKey} onAdd={x.onAddEvent} onSkip={x.onSkipEvent} onDelete={x.onDeleteEvent} s={s} t={t} delay={100} />
-                <YearGoalCard goals={x.yearGoals} onChange={x.onYearGoals} onAddStep={x.onAddStep} s={s} t={t} delay={160} />
             </div>
             {/* Feature 6: Monday planning mode */}
             {isMonday && isToday && (

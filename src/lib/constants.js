@@ -24,7 +24,7 @@ export const COURSE_COLORS = ["#818cf8","#f472b6","#34d399","#f97316","#38bdf8",
 export const TIMETABLE_TYPES = tr("slot_types_arr");
 export const LEVEL_COLORS = { 1:"#34d399", 2:"#f97316", 3:"#f87171" };
 // Keyboard shortcuts → tab id (also displayed in the sidebar)
-export const TAB_SHORTCUTS = { "1":"day", "2":"month", "3":"habits", "4":"todo", "5":"history", "6":"analytics", "7":"recipes", "8":"cours", "9":"projets", "0":"budget", "m":"movies", "w":"week" };
+export const TAB_SHORTCUTS = { "1":"home", "2":"month", "3":"habits", "4":"todo", "5":"history", "6":"analytics", "7":"recipes", "8":"cours", "9":"projets", "0":"budget", "m":"movies", "w":"day" };
 export const SCORE_TARGET = 8;
 export const SCORE_MIN_L3 = 2;
 export const SCORE_MIN_L2 = 0;

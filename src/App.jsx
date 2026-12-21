@@ -4,6 +4,7 @@ import { BudgetView } from "./components/BudgetView.jsx";
 import { CategoriesModal } from "./components/CategoriesModal.jsx";
 import { CoursesView } from "./components/CoursesView.jsx";
 import { DayView } from "./components/DayView.jsx";
+import { HomeView } from "./components/HomeView.jsx";
 import { NotedCard, StarCelebration } from "./components/DayExtras.jsx";
 import { HabitsView } from "./components/HabitsView.jsx";
 import { HistoryView } from "./components/HistoryView.jsx";
@@ -57,7 +58,7 @@ export default function App() {
             setFileLoaded(true);
         });
     }, []);
-    const [tab,         setTab]         = useState("day");
+    const [tab,         setTab]         = useState("home");
     const [selectedDay, setSelectedDay] = useState(getTodayKey());
     const [showDayPre,  setShowDayPre]  = useState(true);
     const [skin,        setSkin]        = useState(() => { try { return localStorage.getItem("skin") || "bordeaux"; } catch { return "bordeaux"; } });
@@ -510,25 +511,25 @@ const hasDoingTask = useMemo(
     const setYearGoals = patch => updateSettings({ yearGoals:{ ...getYearGoals(), ...patch } });
 
     // ── Quick add: one sentence → several entries, with a "Noted" card and undo ──
-    const quickAdd = text => {
+    const quickAdd = (text, day = todayKey) => {
         const prev = dataRef.current;
-        const actions = parseQuickAdd(text, { today:todayKey, day:selectedDay, habits:getDailyHabitsList(), budgetCats:BUDGET_CATS_DATA.map(c => c.id) });
+        const actions = parseQuickAdd(text, { today:todayKey, day:day, habits:getDailyHabitsList(), budgetCats:BUDGET_CATS_DATA.map(c => c.id) });
         if (!actions.length) return false;
         let d = prev;
         const dayGoals = dk => d.days?.[dk]?.goals || [];
         for (const a of actions) {
             if (a.kind === "task")     d = { ...d, days:{ ...d.days, [a.dk]:{ ...d.days?.[a.dk], goals:[...dayGoals(a.dk), { id:uid(), text:a.text, cat:defaultCatId(), priority:"mid", done:false, createdAt:a.dk }] } } };
             if (a.kind === "event")    d = { ...d, events:[...(d.events || []), { id:uid(), title:a.title, date:a.date, time:a.time, cat:defaultCatId(), repeat:a.repeat, skip:[] }] };
-            if (a.kind === "water")    { const w = d.wellness?.[selectedDay] || {}; d = { ...d, wellness:{ ...d.wellness, [selectedDay]:{ ...w, water:Math.max(0, (w.water || 0) + a.n) } } }; }
-            if (a.kind === "sleep")    d = { ...d, wellness:{ ...d.wellness, [selectedDay]:{ ...d.wellness?.[selectedDay], sleep:a.h } } };
-            if (a.kind === "habit")    { const done = d.habits?.days?.[selectedDay]?.done || []; if (!done.includes(a.id)) d = { ...d, habits:{ ...d.habits, days:{ ...d.habits?.days, [selectedDay]:{ done:[...done, a.id] } } } }; }
+            if (a.kind === "water")    { const w = d.wellness?.[day] || {}; d = { ...d, wellness:{ ...d.wellness, [day]:{ ...w, water:Math.max(0, (w.water || 0) + a.n) } } }; }
+            if (a.kind === "sleep")    d = { ...d, wellness:{ ...d.wellness, [day]:{ ...d.wellness?.[day], sleep:a.h } } };
+            if (a.kind === "habit")    { const done = d.habits?.days?.[day]?.done || []; if (!done.includes(a.id)) d = { ...d, habits:{ ...d.habits, days:{ ...d.habits?.days, [day]:{ done:[...done, a.id] } } } }; }
             if (a.kind === "shopping") { const sh = d.shopping || {}; d = { ...d, shopping:{ ...sh, extras:[...(sh.extras || []), ...a.items.map(it => ({ id:uid(), text:it, done:false }))] } }; }
             if (a.kind === "note")     d = { ...d, notes:[...(d.notes || []), { id:uid(), text:a.text, done:false, at:Date.now() }] };
             if (a.kind === "todo")     d = { ...d, todo:[...(d.todo || []), { id:uid(), text:a.text, cat:defaultCatId(), priority:"mid", createdAt:todayKey }] };
             if (a.kind === "movie")    d = { ...d, movies:[...(d.movies || []), { id:uid(), title:a.title, type:a.type, status:"towatch", done:false, platform:"", recommendedBy:"", addedAt:todayKey }] };
-            if (a.kind === "expense")  { const b = d.budget || {}; d = { ...d, budget:{ ...b, expenses:[...(b.expenses || []), { id:uid(), description:a.description, date:selectedDay, amount:a.amount, inputCurrency:a.currency, category:a.category, paidBy:"moi", isShared:false, splitMaman:50, excludeFromBalance:false, note:"" }] } }; }
-            if (a.kind === "soft")     d = { ...d, softDays:{ ...d.softDays, [selectedDay]:true }, moods:{ ...d.moods, [selectedDay]:2 } };
-            if (a.kind === "mood")     d = { ...d, moods:{ ...d.moods, [selectedDay]:a.v } };
+            if (a.kind === "expense")  { const b = d.budget || {}; d = { ...d, budget:{ ...b, expenses:[...(b.expenses || []), { id:uid(), description:a.description, date:day, amount:a.amount, inputCurrency:a.currency, category:a.category, paidBy:"moi", isShared:false, splitMaman:50, excludeFromBalance:false, note:"" }] } }; }
+            if (a.kind === "soft")     d = { ...d, softDays:{ ...d.softDays, [day]:true }, moods:{ ...d.moods, [day]:2 } };
+            if (a.kind === "mood")     d = { ...d, moods:{ ...d.moods, [day]:a.v } };
         }
         persist(d);
         const fmtDay = dk => localDate(dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US", { weekday:"short", day:"numeric", month:"short" });
@@ -685,7 +686,7 @@ const hasDoingTask = useMemo(
     const now      = new Date();
     const monthLabel = MONTHS_FR[now.getMonth()]+" "+now.getFullYear();
 
-    const tabs = [["day","📅",tr("tab_day")],["week","🗓️",L("Semaine","Week")],["month","📆",tr("tab_month")],["habits","🔄",tr("tab_habits")],["todo","📌","To-Do"],["history","📊",tr("tab_history")],["analytics","📈",tr("tab_analytics")],["recipes","🍽️",tr("tab_recipes")],["movies","🎬",tr("tab_movies")],["cours","🎓",tr("tab_courses")],["projets","📁",tr("tab_projects")],["budget","💰",tr("tab_budget")]];
+    const tabs = [["home","🏠",L("Accueil","Home")],["day","🗓️",L("Semaine","Week")],["month","📆",tr("tab_month")],["habits","🔄",tr("tab_habits")],["todo","📌","To-Do"],["history","📊",tr("tab_history")],["analytics","📈",tr("tab_analytics")],["recipes","🍽️",tr("tab_recipes")],["movies","🎬",tr("tab_movies")],["cours","🎓",tr("tab_courses")],["projets","📁",tr("tab_projects")],["budget","💰",tr("tab_budget")]];
 
     // ── Export / Import ──
     const exportData = () => {
@@ -725,8 +726,8 @@ const hasDoingTask = useMemo(
         ? { day:"#60a5fa", week:"#c4b5fd", month:"#f472b6", habits:"#34d399", todo:"#a78bfa", history:"#f97316", analytics:"#38bdf8", hist2:"#f97316", cours:"#4ade80", projets:"#60a5fa", budget:"#34d399", movies:"#fb7185" }
         : { day:"#1d4ed8", week:"#5b21b6", month:"#9d174d", habits:"#047857", todo:"#6d28d9", history:"#c2410c", analytics:"#0369a1", recipes:"#b45309", hist2:"#c2410c", cours:"#047857", projets:"#1d4ed8", budget:"#059669", movies:"#be123c" };
     const headerTitle = () => {
-        if (tab==="day")       { const sd = localDate(selectedDay); return <span style={{ color:H.day }}>{DAYS_FR[(sd.getDay()+6)%7]} {sd.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"long"})}</span>; }
-        if (tab==="week")      return <span style={{ color:H.week }}>{L("Semaine","Week")}</span>;
+        if (tab==="home")      return <span style={{ color:H.day }}>{L("Accueil","Home")}</span>;
+        if (tab==="day")       { const sd = localDate(selectedDay); return <span style={{ color:H.day }}>{L("Semaine","Week")} · {DAYS_FR[(sd.getDay()+6)%7]} {sd.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"long"})}</span>; }
         if (tab==="month")     return <span style={{ color:H.month }}>{tr("hdr_month")} — {monthLabel}</span>;
         if (tab==="habits")    return <span style={{ color:H.habits }}>{tr("hdr_habits")}</span>;
         if (tab==="todo")      return <span style={{ color:H.todo }}>To-Do — {getTodoItems().length} {getTodoItems().length!==1?tr("idea_pl"):tr("idea_sg")}</span>;
@@ -889,14 +890,23 @@ const hasDoingTask = useMemo(
 
                     <div id="main-content" style={{ flex:1, overflowY:"auto", padding:"22px 26px" }}>
                         {tab==="day"       && <DayView goals={getDayGoals(selectedDay)} dayKey={selectedDay} todayKey={todayKey} onAdd={(tx,cat,pri)=>addDayGoal(selectedDay,tx,cat,pri)} onToggle={id=>toggleDayGoal(selectedDay,id)} onRemove={id=>removeDayGoal(selectedDay,id)} onUpdate={(id,p)=>updateDayGoal(selectedDay,id,p)} onReorder={(f,to)=>reorderDayGoals(selectedDay,f,to)} showPresets={showDayPre} habits={getDailyHabitsList()} habitsDone={getDayHabits(selectedDay)} habitsData={data.habits} onToggleHabit={id=>toggleDayHabit(selectedDay,id)} journal={getDayJournal(selectedDay)} onJournalChange={tx=>setDayJournal(selectedDay,tx)} suggestions={getPendingSuggestions(selectedDay)} onAcceptSugg={task=>acceptSuggestion(selectedDay,task)} onDismissSugg={id=>dismissSuggestion(selectedDay,id)} onMarkSuggDone={task=>markSuggestionDone(selectedDay,task)} onAcceptAllSugg={()=>acceptAllSuggestions(selectedDay)} onDismissAllSugg={()=>dismissAllSuggestions(selectedDay)} weekDoneTasks={weekDays.reduce((sum,dk)=>{const gs=getDayGoals(dk);return sum+gs.filter(g=>g.done).length;},0)} monthTasks={getMonthTasks()} todoCount={getTodoItems().length} weekReview={getWeekReview(getWeekKey(new Date(selectedDay+"T12:00:00")))} onWeekReviewChange={(patch)=>setWeekReview(getWeekKey(new Date(selectedDay+"T12:00:00")),patch)} onAddSubtask={(goalId,text)=>addDayGoalSubtask(selectedDay,goalId,text)} onToggleSubtask={(goalId,subId)=>toggleDayGoalSubtask(selectedDay,goalId,subId)} onRemoveSubtask={(goalId,subId)=>removeDayGoalSubtask(selectedDay,goalId,subId)} mood={getDayMood(selectedDay)} onMoodChange={v=>setDayMood(selectedDay,v)} meals={getMeals(selectedDay)} onRemoveMeal={id=>removeMeal(selectedDay,id)} projects={getProjects()} courses={getCourses()} courseSessions={getCourseSessions(selectedDay)} upcomingExams={getExams().filter(e=>{ const diff=Math.round((new Date(e.date+"T12:00:00")-new Date(selectedDay+"T12:00:00"))/86400000); return diff>=0&&diff<=14; }).sort((a,b)=>a.date.localeCompare(b.date))} settings={getSettings()} onUpdateSettings={updateSettings} onGoToMonth={()=>setTab("month")}
-                            extras={{ name:data.settings?.name, onQuickAdd:quickAdd, water:getWellness(selectedDay).water||0, waterGoal, onWater:n=>addWater(selectedDay,n),
-                                sleep:getWellness(selectedDay).sleep ?? null, onSleep:h=>setWellness(selectedDay,{ sleep:h }), data, onPickDay:dk=>setSelectedDay(dk),
-                                events:getEvents(), onAddEvent:addEvent, onSkipEvent:skipEvent, onDeleteEvent:deleteEvent,
-                                yearGoals:getYearGoals(), onYearGoals:setYearGoals, onAddStep:text=>{ const gs=getDayGoals(selectedDay); if (gs.some(g=>g.text===text)) return; setDayGoals(selectedDay,[...gs,{ id:uid(), text, cat:defaultCatId(), priority:"mid", done:false, createdAt:selectedDay, goalStep:true }]); },
-                                soft:!!data.softDays?.[selectedDay], onToggleSoft:()=>toggleSoftDay(selectedDay), onMoveRest:ids=>moveGoalsToTomorrow(selectedDay,ids),
-                                onPostpone:id=>moveGoalsToTomorrow(selectedDay,[id]), onAddMe:text=>addMeGoal(selectedDay,text) }}
+                            extras={{ soft:!!data.softDays?.[selectedDay], onToggleSoft:()=>toggleSoftDay(selectedDay), onMoveRest:ids=>moveGoalsToTomorrow(selectedDay,ids),
+                                onPostpone:id=>moveGoalsToTomorrow(selectedDay,[id]), onAddMe:text=>addMeGoal(selectedDay,text),
+                                weekStrip:<WeekView data={data} selectedDay={selectedDay} todayKey={todayKey} getCourseSessions={getCourseSessions} onSelectDay={setSelectedDay} s={s} t={t} /> }}
                             s={s} t={t} />}
-                        {tab==="week"      && <WeekView data={data} selectedDay={selectedDay} todayKey={todayKey} getCourseSessions={getCourseSessions} onOpenDay={dk=>{ setSelectedDay(dk); setTab("day"); }} s={s} t={t} />}
+                        {tab==="home"      && <HomeView s={s} t={t} h={{
+                            name:data.settings?.name, onQuickAdd:text=>quickAdd(text, todayKey), dayKey:todayKey, data,
+                            goals:getDayGoals(todayKey), soft:!!data.softDays?.[todayKey], onToggleSoft:()=>toggleSoftDay(todayKey),
+                            onCheck:g=>{ if (!g.done) playDone(soundOn); updateDayGoal(todayKey, g.id, { done:!g.done, doing:false }); },
+                            onPostpone:id=>moveGoalsToTomorrow(todayKey,[id]), onMoveRest:ids=>moveGoalsToTomorrow(todayKey,ids),
+                            onAddGoal:text=>addDayGoal(todayKey,text), onAddMe:text=>addMeGoal(todayKey,text), onPlan:()=>{ setSelectedDay(todayKey); setTab("day"); },
+                            events:getEvents(), sessions:getCourseSessions(todayKey), onAddEvent:addEvent, onSkipEvent:skipEvent, onDeleteEvent:deleteEvent,
+                            water:getWellness(todayKey).water||0, waterGoal, onWater:n=>addWater(todayKey,n), sleep:getWellness(todayKey).sleep ?? null, onSleep:h=>setWellness(todayKey,{ sleep:h }),
+                            habits:getDailyHabitsList(), habitsDone:getDayHabits(todayKey), onToggleHabit:id=>toggleDayHabit(todayKey,id), onManageHabits:()=>setTab("habits"),
+                            onPickDay:dk=>{ setSelectedDay(dk); setTab("day"); },
+                            yearGoals:getYearGoals(), onYearGoals:setYearGoals,
+                            onAddStep:text=>{ const gs=getDayGoals(todayKey); if (gs.some(g=>g.text===text)) return; setDayGoals(todayKey,[...gs,{ id:uid(), text, cat:defaultCatId(), priority:"mid", done:false, createdAt:todayKey, goalStep:true }]); },
+                        }} />}
                         {tab==="month"     && <MonthView tasks={getMonthTasks()} monthLabel={monthLabel} onAdd={addMonthTask} onToggle={toggleMonthTask} onRemove={removeMonthTask} s={s} t={t} />}
                         {tab==="habits"    && <HabitsView weekDone={getWeekHabits(getWeekKey(new Date(selectedDay+"T12:00:00")))} dayDone={getDayHabits(selectedDay)} onToggleWeek={id=>toggleWeekHabit(id,getWeekKey(new Date(selectedDay+"T12:00:00")))} onToggleDay={id=>toggleDayHabit(selectedDay,id)} habitsData={data.habits} weekKey={getWeekKey(new Date(selectedDay+"T12:00:00"))} selectedDay={selectedDay} weeklyHabits={getWeeklyHabitsList()} dailyHabits={getDailyHabitsList()} onAddWeekly={addWeeklyHabit} onRemoveWeekly={removeWeeklyHabit} onUpdateWeekly={updateWeeklyHabit} onReorderWeekly={reorderWeeklyHabits} onAddDaily={addDailyHabit} onRemoveDaily={removeDailyHabit} onUpdateDaily={updateDailyHabit} onReorderDaily={reorderDailyHabits}s={s} t={t} />}
                         {tab==="todo"      && <NotesPanel notes={getNotes()} onAdd={addNote} onToggle={toggleNote} onRemove={removeNote} onClearDone={clearDoneNotes} s={s} t={t} />}

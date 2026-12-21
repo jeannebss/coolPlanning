@@ -12,14 +12,17 @@ An all-in-one personal planning app, built with React + Vite.
 - Seasonal snow in winter (can be turned off), respects *reduce motion*
 - Fonts bundled locally (Sora, DM Sans, Fraunces italic): works offline
 
-### 📅 Daily view
+### 🏠 Home (main page)
+Ordered by use: today first, then the small trackers, then the longer view.
 - Greeting with your name and a **one-line quick add**: `dentiste mar 16h, 2 verres d'eau, acheter lait et œufs, resto 25 chf` creates an event, logs water, fills the shopping list and the budget in one go (plain local text parsing, FR + EN). A "Noted" card lists what was done, with **Undo**
-- **Water** glass that fills with waves and bubbles, **sleep** slider with night bars and a hint
+- **Today**: tasks to tick, "just for me" task pinned on top, **→ tomorrow** button, **gentle day** (only three tasks, the rest moves to tomorrow in one click)
+- **Calendar** with today's classes and timed or repeating events (weekly, weekdays, daily), "skip this day"
+- **Water** glass that fills with waves and bubbles, **sleep** slider with night bars and a hint, **habits** as pills (your daily habits)
 - **The month in stars**: a day lights up once three small things are done (tasks, habits or the water goal), with a small celebration
-- **Calendar** of timed and repeating events (weekly, weekdays, daily), "skip this day"
-- **Gentle day**: keeps only three tasks visible and moves the rest to tomorrow in one click
-- "Just for me" task pinned on top, **→ tomorrow** button on each task
-- **Year → week → today's small step**, which turns into a task
+- **Year → week → today's small step**, which turns into a task (from December on, it is about next year)
+
+### 🗓️ Week (planning)
+- Seven columns with events, classes and tasks; click a day to plan it below
 - Tasks with categories, priorities and score coefficients
 - Configurable daily score system (×1, ×2, ×3)
 - Bonus tasks ⭐ (don't count toward the main score)
@@ -33,9 +36,6 @@ An all-in-one personal planning app, built with React + Vite.
 - Customisable **daily** and **weekly** habits
 - Streaks 🔥 and 12-week heatmap
 - Drag & drop to reorder
-
-### 🗓️ Week
-- Seven columns with events, classes and tasks; shining days marked ★
 
 ### 📅 Month
 - Up to 3 monthly priorities
@@ -90,9 +90,9 @@ An all-in-one personal planning app, built with React + Vite.
 | `/` or `Ctrl+K` | Global search |
 | `N` | Quick add |
 | `Ctrl+Z` | Undo last deletion |
-| `1` – `9`, `0` | Navigate between tabs (`0` = Budget) |
+| `1` – `9`, `0` | Navigate between tabs (`1` = Home, `0` = Budget) |
 | `M` | Movies & Series |
-| `W` | Week |
+| `W` | Week (planning) |
 | `Esc` | Close modals |
 
 ---
