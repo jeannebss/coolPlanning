@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { ProgressBar, StatCard } from "./common.jsx";
+import { catCol } from "../lib/categories.js";
+import { useDragReorder } from "../lib/hooks.js";
+import { _LANG, tr } from "../lib/i18n.js";
+import { computeDayStreak, computeWeekStreak, localDate, pc } from "../lib/utils.js";
+
+// ── HabitsView ────────────────────────────────────────────────────────────────
+
+function HabitRow({ habit, idx, done, streak, onToggle, onRemove, onUpdate, onReorder, t }) {
+    const [editing,  setEditing]  = useState(false);
+    const [editText, setEditText] = useState(habit.text);
+    const [editIcon, setEditIcon] = useState(habit.icon);
+    const { dragOver, dragProps } = useDragReorder(idx, onReorder, "habitIdx");
+
+    const commitEdit = () => {
+        if (editText.trim()) onUpdate(habit.id, { text:editText.trim(), icon:editIcon||habit.icon });
+        setEditing(false);
+    };
+
+    return (
+        <div
+            {...dragProps}
+            className="fu"
+            style={{ display:"flex", alignItems:"center", gap:11, padding:"11px 14px", borderRadius:10, marginBottom:5, background:done?"rgba(52,211,153,0.06)":t.habitBg, border:`1px solid ${dragOver?"rgba(139,92,246,0.5)":done?"rgba(52,211,153,0.2)":t.cardBdr}`, outline:dragOver?"2px dashed rgba(139,92,246,0.35)":"none" }}>
+            <span style={{ cursor:"grab", color:t.textTiny, fontSize:13, flexShrink:0, userSelect:"none" }}>⠿</span>
+            {editing ? (
+                <>
+                    <input value={editIcon} onChange={e=>setEditIcon(e.target.value)}
+                           style={{ width:38, textAlign:"center", background:t.inp, border:`1px solid ${t.inpBdr}`, borderRadius:6, padding:"3px 4px", fontSize:18, color:t.text, flexShrink:0 }} />
+                    <input value={editText} onChange={e=>setEditText(e.target.value)} autoFocus
+                           onKeyDown={e=>{ if(e.key==="Enter"||e.key==="Escape") commitEdit(); }} onBlur={commitEdit}
+                           style={{ flex:1, background:t.inp, border:`1px solid ${t.inpBdr}`, borderRadius:6, padding:"5px 8px", fontSize:13, color:t.text }} />
+                </>
+            ) : (
+                <div className="hr" style={{ display:"flex", alignItems:"center", gap:11, flex:1, cursor:"pointer" }} onClick={()=>onToggle(habit.id)}>
+                    <span style={{ fontSize:20 }}>{habit.icon}</span>
+                    <span onDoubleClick={e=>{ e.stopPropagation(); setEditing(true); setEditText(habit.text); setEditIcon(habit.icon); }}
+                          title={tr("double_click")}
+                          style={{ flex:1, fontSize:13, color:done?t.textDim:t.text, textDecoration:done?"line-through":"none", fontWeight:done?400:500 }}>{habit.text}</span>
+                    {streak>1 && <span className="fl" style={{ fontSize:12, color:"#f97316", fontWeight:700 }}>🔥{streak}</span>}
+                    <div style={{ width:22, height:22, borderRadius:6, border:`2px solid ${done?"#34d399":t.checkboxBdr}`, background:done?"#34d399":"transparent", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, boxShadow:done?"0 0 12px #34d39966":"none", transition:"all 0.2s" }}>
+                        {done && <span style={{ color:"#0f0f1a", fontSize:11, fontWeight:900 }}>✓</span>}
+                    </div>
+                </div>
+            )}
+            <button className="db" style={{ background:"none", border:"none", cursor:"pointer", fontSize:14, color:t.delColor, padding:"2px 4px", flexShrink:0 }} onClick={e=>{ e.stopPropagation(); onRemove(habit.id); }}>✕</button>
+        </div>
+    );
+}
+
+function AddHabitRow({ text, setText, icon, setIcon, onAdd, divider, s }) {
+    return (
+        <div style={{ display:"flex", gap:6, padding:"10px 12px", borderTop:`1px solid ${divider}` }}>
+            <input value={icon} onChange={e=>setIcon(e.target.value)} style={{ ...s.input, width:46, textAlign:"center", padding:"8px 4px", flexShrink:0 }} placeholder="🌟" />
+            <input value={text} onChange={e=>setText(e.target.value)}
+                   onKeyDown={e=>{ if(e.key==="Enter"&&text.trim()){ onAdd(text.trim(), icon||"⭐"); setText(""); setIcon("⭐"); } }}
+                   style={{ ...s.input, flex:1 }} placeholder={tr("add_habit_ph")} />
+            <button className="bg" style={{ ...s.addBtn, padding:"8px 14px", fontSize:12 }}
+                    onClick={()=>{ if(text.trim()){ onAdd(text.trim(), icon||"⭐"); setText(""); setIcon("⭐"); } }}>+</button>
+        </div>
+    );
+}
+
+export function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habitsData, weekKey, selectedDay, weeklyHabits, dailyHabits, onAddWeekly, onRemoveWeekly, onUpdateWeekly, onReorderWeekly, onAddDaily, onRemoveDaily, onUpdateDaily, onReorderDaily, s, t }) {
+    const wPct = weeklyHabits.length===0?0:Math.round(weekDone.length/weeklyHabits.length*100);
+    const dPct = dailyHabits.length===0 ?0:Math.round(dayDone.length/dailyHabits.length*100);
+    const wc=pc(wPct,t), dc=pc(dPct,t);
+    const dayLabel = localDate(selectedDay).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"short",day:"numeric",month:"short"});
+
+    const [wText, setWText] = useState("");
+    const [wIcon, setWIcon] = useState("⭐");
+    const [dText, setDText] = useState("");
+    const [dIcon, setDIcon] = useState("⭐");
+
+    return (
+        <div className="fi" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:22 }}>
+            <div>
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))", gap:10, marginBottom:16 }}>
+                    <StatCard label={tr("this_week_stat")} value={`${weekDone.length}/${weeklyHabits.length}`} color={t.isDark===false?"#4338ca":"#818cf8"} delay={0}    t={t} />
+                    <StatCard label={tr("success_rate")}       value={`${wPct}%`}                                  color={wc}      delay={0.05} t={t} />
+                </div>
+                <div className="gc" style={s.card}>
+                    <div style={s.cardHead}>
+                        <span style={s.cardTitle}>{tr("weekly_habits_title")}</span>
+                    </div>
+                    <div style={{ padding:"10px 12px" }}>
+                        {weeklyHabits.length===0
+                            ? (<div style={{ textAlign:"center", color:t.textTiny, padding:"32px 12px", fontSize:13, border:`1px dashed ${t.divider}`, borderRadius:12, fontStyle:"italic" }}>🗓 {tr("habits_empty_weekly")}</div>)
+                            : weeklyHabits.map((h,i)=><HabitRow key={h.id} habit={h} idx={i} done={weekDone.includes(h.id)} streak={computeWeekStreak(h.id,habitsData,weekKey)} onToggle={onToggleWeek} onRemove={onRemoveWeekly} onUpdate={onUpdateWeekly} onReorder={onReorderWeekly} t={t} />)
+                        }
+                    </div>
+                    <AddHabitRow text={wText} setText={setWText} icon={wIcon} setIcon={setWIcon} onAdd={onAddWeekly} divider={t.divider} s={s} />
+                    <div style={{ padding:"10px 16px", borderTop:`1px solid ${t.divider}` }}>
+                        <ProgressBar pct={wPct} color={wc} t={t} />
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))", gap:10, marginBottom:16 }}>
+                    <StatCard label={dayLabel} value={`${dayDone.length}/${dailyHabits.length}`} color={catCol("sport",t)} delay={0.05} t={t} />
+                    <StatCard label={tr("success_rate")}  value={`${dPct}%`}                                color={dc}      delay={0.1}  t={t} />
+                </div>
+                <div className="gc" style={s.card}>
+                    <div style={s.cardHead}>
+                        <span style={s.cardTitle}>{tr("daily_habits_title")}</span>
+                    </div>
+                    <div style={{ padding:"10px 12px" }}>
+                        {dailyHabits.length===0
+                            ? (<div style={{ textAlign:"center", color:t.textTiny, padding:"32px 12px", fontSize:13, border:`1px dashed ${t.divider}`, borderRadius:12, fontStyle:"italic" }}>📅 {tr("habits_empty_daily")}</div>)
+                            : dailyHabits.map((h,i)=><HabitRow key={h.id} habit={h} idx={i} done={dayDone.includes(h.id)} streak={computeDayStreak(h.id,habitsData,selectedDay)} onToggle={onToggleDay} onRemove={onRemoveDaily} onUpdate={onUpdateDaily} onReorder={onReorderDaily} t={t} />)
+                        }
+                    </div>
+                    <AddHabitRow text={dText} setText={setDText} icon={dIcon} setIcon={setDIcon} onAdd={onAddDaily} divider={t.divider} s={s} />
+                    <div style={{ padding:"10px 16px", borderTop:`1px solid ${t.divider}` }}>
+                        <ProgressBar pct={dPct} color={dc} t={t} />
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}

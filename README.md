@@ -27,7 +27,10 @@ An all-in-one personal planning app, built with React + Vite.
 ### 📌 To-Do (Backlog)
 - Ideas to schedule for later
 - Quick scheduling to any day
-- Grouped by category
+- Grouped by category, optional due date (sortable) and project link
+
+### 🏷️ Categories
+- Task and budget categories are customisable (name, icon, colour, order) from the 🏷️ button
 
 ### 📊 History & 📈 Analytics
 - Monthly calendar with visual indicators
@@ -36,18 +39,24 @@ An all-in-one personal planning app, built with React + Vite.
 
 ### 🎓 Courses
 - Attendance tracking by week and time slot
-- Deadlines (exams, assignments, projects, orals) with checklists
+- Deadlines (exams, assignments, projects, orals) with checklists, editable
+- Grades out of 6 (per exam with weights, or final grade) and ECTS-weighted average
+- Automatic review tasks before an exam (D-7, D-5, D-3, D-1)
 
 ### 📁 Projects & 🍽️ Recipes
 - Projects with deadlines, task linking and archiving
-- Recipe library with meal planning
+- Recipe library with servings scaling, "cooked N times" counter and random pick
+- Meal planning for lunch/dinner (shown in the timeline)
+- Shopping list generated from the planned meals (quantities added up, extra items, copy)
 
 ### 🎬 Movies & Series
-- Watchlist with movies/series, reorder by drag & drop
-- Check off when seen — moves to a collapsible "Seen" history
+- Movies and series in separate views: to watch, in progress (series), chronological history by month
+- Platform, recommended by, genre, year, seasons watched, rating and written review
+- "What to watch tonight?" random pick, filters by platform/text, yearly stats
 
 ### 💰 Budget
-- One-off expenses by category, recurring & fixed contributions
+- One-off and recurring expenses (rent, subscriptions) by category, recurring & fixed contributions
+- Monthly spent-vs-budget chart
 - Family member contributions, shared-expense reimbursements
 - Currency conversion and budget alerts
 
@@ -88,12 +97,10 @@ coolplanning/
 │   ├── favicon.svg
 │   └── icons.svg
 ├── src/
-│   ├── assets/
-│   │   ├── hero.png
-│   │   ├── react.svg
-│   │   └── vite.svg
+│   ├── components/    # One file per view (DayView, BudgetView, MoviesView…) + shared atoms
+│   ├── lib/           # i18n, dates, storage, theme, categories, recipe/budget helpers
 │   ├── App.css
-│   ├── App.jsx        # Components, logic and styles (all-in-one)
+│   ├── App.jsx        # App state, persistence and layout
 │   ├── index.css
 │   └── main.jsx
 ├── .gitignore
