@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { CATEGORIES, CAT_ICONS, catCol } from "../lib/categories.js";
-import { tr } from "../lib/i18n.js";
+import { _LANG, tr } from "../lib/i18n.js";
 import { computeDayStreak, pc } from "../lib/utils.js";
 
 export function EmptyState({ t, padding = 32, fontSize = 13, children }) {
@@ -132,13 +133,33 @@ export function SectionHeader({ label, count, open, onToggle, t }) {
     );
 }
 
-export function StarRating({ value=0, onChange, size=13 }) {
+// Rating out of 5, by half stars: the left half of a star gives ½, the same click again clears it.
+// Without onChange it is display only. With the keyboard: ← and → move by half a star.
+export function StarRating({ value = 0, onChange, size = 17, color = "#fbbf24", empty = "rgba(148,163,184,0.3)" }) {
+    const [hover, setHover] = useState(0);
+    const shown = hover || value || 0;
+    const text = `${String(shown).replace(".", _LANG === "fr" ? "," : ".")}/5`;
+    const at = (e, n) => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX - r.left < r.width / 2 ? n - 0.5 : n; };
+    const onKey = e => {
+        const step = { ArrowRight:0.5, ArrowUp:0.5, ArrowLeft:-0.5, ArrowDown:-0.5 }[e.key];
+        if (!step) return;
+        e.preventDefault(); e.stopPropagation();
+        onChange(Math.max(0, Math.min(5, (value || 0) + step)));
+    };
+    const a11y = onChange
+        ? { role:"slider", tabIndex:0, "aria-valuemin":0, "aria-valuemax":5, "aria-valuenow":value || 0, "aria-valuetext":text, onKeyDown:onKey, onMouseLeave:() => setHover(0) }
+        : { role:"img" };
     return (
-        <span style={{ display:"inline-flex", gap:1, flexShrink:0 }}>
-            {[1,2,3,4,5].map(n => (
-                <span key={n} onClick={e=>{ e.stopPropagation(); onChange(n===value?0:n); }}
-                      style={{ cursor:"pointer", fontSize:size, lineHeight:1, color:n<=value?"#fbbf24":"rgba(148,163,184,0.3)" }}>★</span>
-            ))}
+        <span {...a11y} aria-label={onChange ? (_LANG === "fr" ? "Note" : "Rating") : text} title={shown ? text : undefined} style={{ display:"inline-flex", flexShrink:0, borderRadius:4 }}>
+            {[1, 2, 3, 4, 5].map(n => {
+                const fill = Math.max(0, Math.min(1, shown - n + 1)) * 100;
+                return (
+                    <span key={n} onMouseMove={onChange && (e => setHover(at(e, n)))} onClick={onChange && (e => { e.stopPropagation(); const v = at(e, n); setHover(0); onChange(v === value ? 0 : v); })}
+                          style={{ position:"relative", padding:"0 1px", cursor: onChange ? "pointer" : "inherit", fontSize:size, lineHeight:1, color:empty, userSelect:"none" }}>
+                        ★<span aria-hidden="true" style={{ position:"absolute", top:0, left:1, right:1, color, clipPath:`inset(0 ${100 - fill}% 0 0)` }}>★</span>
+                    </span>
+                );
+            })}
         </span>
     );
 }

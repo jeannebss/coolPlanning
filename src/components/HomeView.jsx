@@ -1,13 +1,37 @@
 import { useState } from "react";
-import { AgendaCard, CardTitle, DayHero, GlassCard, SleepCard, StarsCard, WaterCard, YearGoalCard } from "./DayExtras.jsx";
+import { CardTitle, DayHero, GlassCard, SleepCard, StarsCard, WaterCard } from "./DayExtras.jsx";
 import { AliveCard, RemindersCard } from "./SoulCards.jsx";
+import { CapCard } from "./GoalsView.jsx";
+import { ReadingCard } from "./BooksView.jsx";
+import { SupplementsCard } from "./HomeCards.jsx";
+import { eventsOn } from "../lib/agenda.js";
 import { catCol } from "../lib/categories.js";
 import { L } from "../lib/i18n.js";
 
 // ── HomeView: the main page — what matters today, at a glance ─────────────────
 // Detailed planning (stats, filters, timeline, journal…) lives in the Week tab.
 
-function TodayCard({ goals, soft, onToggleSoft, onCheck, onPostpone, onAdd, onAddMe, onMoveRest, onPlan, s, t, delay }) {
+// Classes and appointments of the day, one line each (nothing shown on a free day)
+function DayTimes({ events, sessions, onOpen, t }) {
+    const rows = [
+        ...sessions.map(x => ({ id:x.courseId + x.slotId, time:x.startTime, end:x.endTime, text:`${x.courseEmoji || ""} ${x.courseName}`.trim(), color:x.courseColor || "#60a5fa", done:x.done })),
+        ...events.map(e => ({ id:e.id, time:e.time, end:e.endTime, text:e.title, color:catCol(e.cat, t) })),
+    ].sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+    if (!rows.length) return null;
+    return (
+        <button type="button" onClick={onOpen} title={L("Ouvrir ma journée", "Open my day")} style={{ display:"grid", gap:6, width:"100%", marginBottom:8, padding:"10px 12px", border:"none", borderRadius:14, background:t.inp, color:t.text, fontSize:13, textAlign:"left", cursor:"pointer" }}>
+            {rows.map(x => (
+                <span key={x.id} style={{ display:"flex", alignItems:"center", gap:10, opacity: x.done ? 0.6 : 1 }}>
+                    <span style={{ minWidth:84, color:t.textSub, fontVariantNumeric:"tabular-nums" }}>{x.time ? (x.end ? `${x.time}–${x.end}` : x.time) : L("journée", "all day")}</span>
+                    <span aria-hidden="true" style={{ width:8, height:8, borderRadius:"50%", flexShrink:0, background:x.color }} />
+                    <span style={{ minWidth:0, overflowWrap:"anywhere", textDecoration: x.done ? "line-through" : "none" }}>{x.text}</span>
+                </span>
+            ))}
+        </button>
+    );
+}
+
+function TodayCard({ events, sessions, onOpenDay, goals, soft, onToggleSoft, onCheck, onStart, onPostpone, onAdd, onAddMe, onMoveRest, onPlan, s, t, delay }) {
     const [text, setText] = useState("");
     const [asMe, setAsMe] = useState(false);
     const me = goals.filter(g => g.me);
@@ -27,6 +51,10 @@ function TodayCard({ goals, soft, onToggleSoft, onCheck, onPostpone, onAdd, onAd
             {highlight && <span style={{ fontSize:11, color:t.textSub }}>{L("pour moi", "for me")}</span>}
             {g.startTime && <span style={{ fontSize:11, color:t.textSub, fontVariantNumeric:"tabular-nums" }}>{g.startTime}</span>}
             <span title={g.cat} style={{ width:7, height:7, borderRadius:"50%", flexShrink:0, background:catCol(g.cat, t) }} />
+            {!g.done && (g.doing
+                ? <span style={{ fontSize:11, color:`rgb(${t.accMid})`, whiteSpace:"nowrap" }}>● {L("en cours", "in progress")}</span>
+                : <button type="button" onClick={() => onStart(g.id)} title={L("Lancer avec le minuteur", "Start with the timer")} aria-label={L(`Lancer : ${g.text}`, `Start: ${g.text}`)}
+                          style={{ width:30, height:34, border:"none", borderRadius:"50%", background:"none", color:t.textSub, cursor:"pointer", fontSize:11 }}>▶</button>)}
             {!g.done && <button type="button" onClick={() => onPostpone(g.id)} title={L("Reporter à demain", "Move to tomorrow")} aria-label={L("Reporter à demain", "Move to tomorrow")}
                                 style={{ width:34, height:34, border:"none", borderRadius:"50%", background:"none", color:t.textSub, cursor:"pointer", fontSize:14 }}>→</button>}
         </li>
@@ -50,6 +78,7 @@ function TodayCard({ goals, soft, onToggleSoft, onCheck, onPostpone, onAdd, onAd
                     <button type="button" onClick={() => onMoveRest(open.slice(3).map(g => g.id))} style={{ padding:"5px 10px", borderRadius:999, border:`1px solid ${t.inpBdr}`, background:t.card, color:t.text, fontSize:11, cursor:"pointer" }}>{L("Reporter à demain", "Move to tomorrow")}</button>
                 </div>
             )}
+            <DayTimes events={events} sessions={sessions} onOpen={onOpenDay} t={t} />
             <ul style={{ listStyle:"none", margin:0, padding:0, display:"grid", gap:2 }}>
                 {me.map(g => row(g, true))}
                 {shownOpen.map(g => row(g, false))}
@@ -93,26 +122,22 @@ export function HomeView({ h, s, t }) {
     return (
         <div className="fi">
             <DayHero name={h.name} onQuickAdd={h.onQuickAdd} t={t} />
-            {/* 1. what to do today */}
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, marginBottom:16, alignItems:"stretch" }}>
-                <TodayCard goals={h.goals} soft={h.soft} onToggleSoft={h.onToggleSoft} onCheck={h.onCheck} onPostpone={h.onPostpone} onAdd={h.onAddGoal} onAddMe={h.onAddMe} onMoveRest={h.onMoveRest} onPlan={h.onPlan} s={s} t={t} delay={200} />
-                <AgendaCard events={h.events} sessions={h.sessions} dayKey={h.dayKey} onAdd={h.onAddEvent} onSkip={h.onSkipEvent} onDelete={h.onDeleteEvent} s={s} t={t} delay={250} />
-            </div>
-            {/* 2. small daily trackers */}
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(250px,1fr))", gap:16, marginBottom:16, alignItems:"start" }}>
-                <WaterCard water={h.water} goal={h.waterGoal} onAdd={h.onWater} s={s} t={t} delay={300} />
-                <SleepCard sleep={h.sleep} onChange={h.onSleep} s={s} t={t} delay={340} />
-                <HabitsCard habits={h.habits} done={h.habitsDone} onToggle={h.onToggleHabit} onManage={h.onManageHabits} s={s} t={t} delay={380} />
-            </div>
-            {/* 3. the softer side: reminders, theme of the month, alive moments */}
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, marginBottom:16, alignItems:"start" }}>
-                <RemindersCard reminders={h.reminders} themes={h.monthThemes} onReminders={h.onReminders} onTheme={h.onMonthTheme} s={s} t={t} delay={400} />
-                <AliveCard moments={h.alive} dayKey={h.dayKey} onAdd={h.onAddAlive} onOpenAll={h.onOpenAlive} s={s} t={t} delay={410} />
-            </div>
-            {/* 4. the longer view */}
+            {/* two independent columns: a short card (an empty day, say) lets the next one move up */}
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, alignItems:"start" }}>
-                <StarsCard data={h.data} dayKey={h.dayKey} todayKey={h.dayKey} onPickDay={h.onPickDay} s={s} t={t} delay={420} />
-                <YearGoalCard goals={h.yearGoals} onChange={h.onYearGoals} onAddStep={h.onAddStep} s={s} t={t} delay={460} />
+                <div style={{ display:"grid", gap:16 }}>
+                    <TodayCard events={eventsOn(h.events, h.dayKey)} sessions={h.sessions} onOpenDay={h.onOpenDay} goals={h.goals} soft={h.soft} onToggleSoft={h.onToggleSoft} onCheck={h.onCheck} onStart={h.onStart} onPostpone={h.onPostpone} onAdd={h.onAddGoal} onAddMe={h.onAddMe} onMoveRest={h.onMoveRest} onPlan={h.onPlan} s={s} t={t} delay={200} />
+                    <RemindersCard reminders={h.reminders} themes={h.monthThemes} onReminders={h.onReminders} onTheme={h.onMonthTheme} s={s} t={t} delay={420} />
+                    <WaterCard water={h.water} goal={h.waterGoal} onAdd={h.onWater} s={s} t={t} delay={370} />
+                    <StarsCard data={h.data} dayKey={h.dayKey} todayKey={h.dayKey} onPickDay={h.onPickDay} s={s} t={t} delay={420} />
+                </div>
+                <div style={{ display:"grid", gap:16 }}>
+                    <ReadingCard books={h.books} current={h.currentBook} today={h.pagesToday} goal={h.pagesGoal} onPages={h.onPages} onOpen={h.onOpenBooks} s={s} t={t} delay={290} />
+                    <SupplementsCard supps={h.supps} hasAny={h.hasSupps} done={h.habitsDone} onToggle={h.onToggleHabit} onAdd={h.onAddSupp} onManage={h.onManageHabits} s={s} t={t} delay={320} />
+                    <HabitsCard habits={h.habits.filter(x => !x.supp)} done={h.habitsDone} onToggle={h.onToggleHabit} onManage={h.onManageHabits} s={s} t={t} delay={410} />
+                    <SleepCard sleep={h.sleep} onChange={h.onSleep} s={s} t={t} delay={390} />
+                    <CapCard {...h.cap} data={h.data} s={s} t={t} delay={460} />
+                    <AliveCard moments={h.alive} dayKey={h.dayKey} onAdd={h.onAddAlive} onOpenAll={h.onOpenAlive} s={s} t={t} delay={430} />
+                </div>
             </div>
         </div>
     );

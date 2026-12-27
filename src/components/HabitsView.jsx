@@ -51,6 +51,10 @@ function HabitRow({ habit, idx, done, streak, onToggle, onRemove, onUpdate, onRe
                     </div>
                 </div>
             )}
+            {schedulable && <button type="button" onClick={e=>{ e.stopPropagation(); onUpdate(habit.id, { supp: !habit.supp }); }} aria-pressed={!!habit.supp}
+                                    title={_LANG==="fr" ? (habit.supp ? "Complément (affiché sur l'accueil)" : "Marquer comme complément") : (habit.supp ? "Supplement (shown on the home page)" : "Mark as a supplement")}
+                                    aria-label={_LANG==="fr" ? "Complément" : "Supplement"}
+                                    style={{ background:"none", border:"none", cursor:"pointer", fontSize:14, padding:"2px 4px", flexShrink:0, opacity: habit.supp ? 1 : 0.35, filter: habit.supp ? "none" : "grayscale(1)" }}>💊</button>}
             {schedulable && <button type="button" onClick={e=>{ e.stopPropagation(); setPicking(v=>!v); }} aria-expanded={picking}
                                     title={_LANG==="fr" ? "Choisir les jours" : "Pick the days"} aria-label={_LANG==="fr" ? "Choisir les jours" : "Pick the days"}
                                     style={{ background:"none", border:"none", cursor:"pointer", fontSize:14, padding:"2px 4px", flexShrink:0, opacity: picking || daysLabel(habit.days) ? 1 : 0.55 }}>📅</button>}
@@ -77,13 +81,13 @@ function HabitRow({ habit, idx, done, streak, onToggle, onRemove, onUpdate, onRe
     );
 }
 
-function AddHabitRow({ text, setText, icon, setIcon, onAdd, divider, s }) {
+function AddHabitRow({ text, setText, icon, setIcon, onAdd, placeholder, divider, s }) {
     return (
         <div style={{ display:"flex", gap:6, padding:"10px 12px", borderTop:`1px solid ${divider}` }}>
             <input value={icon} onChange={e=>setIcon(e.target.value)} style={{ ...s.input, width:46, textAlign:"center", padding:"8px 4px", flexShrink:0 }} placeholder="🌟" />
             <input value={text} onChange={e=>setText(e.target.value)}
                    onKeyDown={e=>{ if(e.key==="Enter"&&text.trim()){ onAdd(text.trim(), icon||"⭐"); setText(""); setIcon("⭐"); } }}
-                   style={{ ...s.input, flex:1 }} placeholder={tr("add_habit_ph")} />
+                   style={{ ...s.input, flex:1 }} placeholder={placeholder || tr("add_habit_ph")} />
             <button className="bg" style={{ ...s.addBtn, padding:"8px 14px", fontSize:12 }}
                     onClick={()=>{ if(text.trim()){ onAdd(text.trim(), icon||"⭐"); setText(""); setIcon("⭐"); } }}>+</button>
         </div>
@@ -92,7 +96,13 @@ function AddHabitRow({ text, setText, icon, setIcon, onAdd, divider, s }) {
 
 export function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habitsData, weekKey, selectedDay, weeklyHabits, dailyHabits, onAddWeekly, onRemoveWeekly, onUpdateWeekly, onReorderWeekly, onAddDaily, onRemoveDaily, onUpdateDaily, onReorderDaily, s, t }) {
     const wPct = weeklyHabits.length===0?0:Math.round(weekDone.length/weeklyHabits.length*100);
-    const todays = dailyHabits.filter(h => habitOnDay(h, selectedDay));
+    // supplements are daily habits too, but get their own card under the weekly ones
+    const dailyRows = dailyHabits.map((h, i) => ({ h, i }));   // i = place in the full list, needed to reorder
+    const suppRows = dailyRows.filter(x => x.h.supp), plainRows = dailyRows.filter(x => !x.h.supp);
+    const suppToday = suppRows.filter(x => habitOnDay(x.h, selectedDay));
+    const suppDone = suppToday.filter(x => dayDone.includes(x.h.id)).length;
+    const dayRow = ({ h, i }) => <HabitRow key={h.id} habit={h} idx={i} done={dayDone.includes(h.id)} streak={computeDayStreak(h.id,habitsData,selectedDay,h)} schedulable offDay={!habitOnDay(h,selectedDay)} onToggle={onToggleDay} onRemove={onRemoveDaily} onUpdate={onUpdateDaily} onReorder={onReorderDaily} t={t} />;
+    const todays = dailyHabits.filter(h => !h.supp && habitOnDay(h, selectedDay));
     const todayDone = dayDone.filter(id => todays.some(h => h.id === id));
     const dPct = todays.length===0 ?0:Math.round(todayDone.length/todays.length*100);
     const wc=pc(wPct,t), dc=pc(dPct,t);
@@ -102,6 +112,8 @@ export function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habit
     const [wIcon, setWIcon] = useState("⭐");
     const [dText, setDText] = useState("");
     const [dIcon, setDIcon] = useState("⭐");
+    const [sText, setSText] = useState("");
+    const [sIcon, setSIcon] = useState("💊");
 
     return (
         <div className="fi" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:22 }}>
@@ -125,6 +137,18 @@ export function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habit
                         <ProgressBar pct={wPct} color={wc} t={t} />
                     </div>
                 </div>
+                <div className="gc" style={{ ...s.card, marginTop:16 }}>
+                    <div style={{ ...s.cardHead, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+                        <span style={s.cardTitle}>💊 {_LANG==="fr" ? "Compléments" : "Supplements"}</span>
+                        {suppToday.length > 0 && <span style={{ fontSize:12, color:t.textSub }}>{dayLabel} · {suppDone}/{suppToday.length}</span>}
+                    </div>
+                    <div style={{ padding:"10px 12px" }}>
+                        {suppRows.length === 0
+                            ? <div style={{ textAlign:"center", color:t.textSub, padding:"20px 12px", fontSize:13, border:`1px dashed ${t.divider}`, borderRadius:12 }}>{_LANG==="fr" ? "Ajoute un complément ici, ou clique sur 💊 à côté d'une habitude quotidienne." : "Add a supplement here, or click 💊 next to a daily habit."}</div>
+                            : suppRows.map(dayRow)}
+                    </div>
+                    <AddHabitRow text={sText} setText={setSText} icon={sIcon === "⭐" ? "💊" : sIcon} setIcon={setSIcon} onAdd={(text, icon) => onAddDaily(text, icon === "⭐" ? "💊" : icon, { supp:true })} placeholder={_LANG==="fr" ? "Vitamine D, magnésium…" : "Vitamin D, magnesium…"} divider={t.divider} s={s} />
+                </div>
             </div>
             <div>
                 <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))", gap:10, marginBottom:16 }}>
@@ -136,9 +160,9 @@ export function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habit
                         <span style={s.cardTitle}>{tr("daily_habits_title")}</span>
                     </div>
                     <div style={{ padding:"10px 12px" }}>
-                        {dailyHabits.length===0
+                        {plainRows.length===0
                             ? (<div style={{ textAlign:"center", color:t.textTiny, padding:"32px 12px", fontSize:13, border:`1px dashed ${t.divider}`, borderRadius:12, fontStyle:"italic" }}>📅 {tr("habits_empty_daily")}</div>)
-                            : dailyHabits.map((h,i)=><HabitRow key={h.id} habit={h} idx={i} done={dayDone.includes(h.id)} streak={computeDayStreak(h.id,habitsData,selectedDay,h)} schedulable offDay={!habitOnDay(h,selectedDay)} onToggle={onToggleDay} onRemove={onRemoveDaily} onUpdate={onUpdateDaily} onReorder={onReorderDaily} t={t} />)
+                            : plainRows.map(dayRow)
                         }
                     </div>
                     <AddHabitRow text={dText} setText={setDText} icon={dIcon} setIcon={setDIcon} onAdd={onAddDaily} divider={t.divider} s={s} />

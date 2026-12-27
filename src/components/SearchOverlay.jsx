@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { StarRating } from "./common.jsx";
 import { catIcon } from "../lib/categories.js";
-import { tr } from "../lib/i18n.js";
+import { _LANG, tr } from "../lib/i18n.js";
 
 // ── SearchOverlay ─────────────────────────────────────────────────────────────
 
@@ -42,6 +42,8 @@ export function SearchOverlay({ data, t, s, searchQ, setSearchQ, searchInputRef,
                     sub:has(review) && !has(m.title) ? excerpt(review) : [m.platform, m.recommendedBy && "👤 "+m.recommendedBy].filter(Boolean).join(" · "),
                     kind:tr("movie_type"), go:["movies"] });
         });
+        (data.longGoals||[]).forEach(g => { if (has(g.title) || has(g.why)) found.push({ icon:"🎯", text:g.title, sub:"", done:!!g.doneAt, kind:_LANG==="fr"?"Objectif":"Goal", go:["goals"] }); });
+        (data.books||[]).forEach(b => { if (has(b.title) || has(b.author) || has(b.review)) found.push({ icon:"📚", text:b.title, sub:b.author||"", done:b.status==="read", kind:_LANG==="fr"?"Livre":"Book", go:["books"] }); });
         (data.courses||[]).forEach(c => { if (has(c.name)) found.push({ icon:"🎓", text:c.name, kind:tr("tab_courses"), go:["cours"] }); });
         (data.exams||[]).forEach(e => { if (has(e.name)) found.push({ icon:"📋", text:e.name, sub:e.date, kind:tr("tab_courses"), go:["cours"] }); });
         return found;
@@ -76,7 +78,7 @@ export function SearchOverlay({ data, t, s, searchQ, setSearchQ, searchInputRef,
                                 <div style={{ fontSize:13, color:r.done?t.textDim:t.text, textDecoration:r.done?"line-through":"none", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.text}</div>
                                 {r.sub && <div style={{ fontSize:10.5, color:t.textDim, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.sub}</div>}
                             </div>
-                            {r.rating > 0 && <StarRating value={r.rating} onChange={()=>{}} size={11} />}
+                            {r.rating > 0 && <StarRating value={r.rating} size={11} />}
                             <span style={{ fontSize:10, color:t.textTiny, flexShrink:0 }}>{r.kind}</span>
                         </div>
                     ))}

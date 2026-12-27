@@ -1,11 +1,15 @@
+import { flushSync } from "react-dom";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { AnalyticsView } from "./components/AnalyticsView.jsx";
+import { BooksView } from "./components/BooksView.jsx";
 import { BudgetView } from "./components/BudgetView.jsx";
 import { CategoriesModal } from "./components/CategoriesModal.jsx";
 import { CoursesView } from "./components/CoursesView.jsx";
+import { DayBook } from "./components/DayBook.jsx";
 import { DayView } from "./components/DayView.jsx";
 import { HomeView } from "./components/HomeView.jsx";
 import { NotedCard, StarCelebration } from "./components/DayExtras.jsx";
+import { GoalsView } from "./components/GoalsView.jsx";
 import { HabitsView } from "./components/HabitsView.jsx";
 import { HistoryView } from "./components/HistoryView.jsx";
 import { MonthView } from "./components/MonthView.jsx";
@@ -21,6 +25,8 @@ import { WeekView } from "./components/WeekView.jsx";
 import { WeekBook, WeekModeSwitch } from "./components/WeekBook.jsx";
 // The travel page carries the world map: loaded only when opened.
 const TravelView = lazy(() => import("./components/TravelView.jsx").then(m => ({ default: m.TravelView })));
+import { addPages, currentBook, pagesOn } from "./lib/books.js";
+import { goalFromCap, syncStep } from "./lib/goals.js";
 import { WATER_GOAL, addDaysKey, dayPoints, dayShines } from "./lib/agenda.js";
 import { describeAction, parseQuickAdd } from "./lib/quickadd.js";
 import { BUDGET_CATS_DATA, CATEGORIES, DEFAULT_BUDGET_CATS, DEFAULT_TASK_CATS, PRIORITIES, applyBudgetCategories, applyTaskCategories, catLabelOf, defaultCatId } from "./lib/categories.js";
@@ -78,6 +84,9 @@ export default function App() {
     const [soundOn,     setSoundOn]     = useState(true);
     const [sideWeekOff, setSideWeekOff] = useState(0);
     const [pomoOpen,    setPomoOpen]    = useState(false);
+    const [openGoal,    setOpenGoal]    = useState(null);
+    const [bilanSub,    setBilanSub]    = useState("history");
+    const [sideClosed,  setSideClosed]  = useState(() => { try { return JSON.parse(localStorage.getItem("sideClosed") || "[]"); } catch { return []; } });
     const [budgetVisible, setBudgetVisible] = useState(false);
     const [showCats,    setShowCats]    = useState(false);
     // user-defined categories → module-level lists read by every view
@@ -170,6 +179,13 @@ const hasDoingTask = useMemo(
         }
         persist({ ...d, pomodoro: { ...d.pomodoro, [dk]: [...sessions, sess] }, days: newDays });
     };
+    // Minutes of an unfinished session (task finished or changed before the bell) still count as focus.
+    const withFocus = (d, mins) => {
+        if (!(mins > 0)) return d;
+        const dk = getTodayKey(), cur = d.pomodoro?.[dk];
+        const sessions = Array.isArray(cur) ? cur : typeof cur === "number" && cur > 0 ? [{ id:uid(), mins:cur, at:"" }] : [];
+        return { ...d, pomodoro:{ ...d.pomodoro, [dk]:[...sessions, { id:uid(), mins, at:new Date().toLocaleTimeString(_LANG==="fr"?"fr-FR":"en-US",{hour:"2-digit",minute:"2-digit"}) }] } };
+    };
     const deletePomodoro = (dk, sid) => {
         const existing = data.pomodoro?.[dk];
         const sessions = Array.isArray(existing) ? existing : [];
@@ -238,7 +254,7 @@ const hasDoingTask = useMemo(
         const fixB = e => goneB.has(e.category) ? { ...e, category:budgetList[0].id } : e;
         const days = Object.fromEntries(Object.entries(data.days||{}).map(([dk,dv]) => [dk, dv.goals ? { ...dv, goals:dv.goals.map(fixT) } : dv]));
         const b = getBudgetData(), bs = b.settings || {};
-        persist({ ...data, days, todo:getTodoItems().map(fixT),
+        persist({ ...data, days, todo:getTodoItems().map(fixT), todoDone:(data.todoDone||[]).map(fixT),
             settings:{ ...data.settings, taskCategories:tasks },
             budget:{ ...b, expenses:(b.expenses||[]).map(fixB),
                 settings:{ ...bs, categories:budget, fixedExpenses:(bs.fixedExpenses||[]).map(fixB), recurringExpenses:(bs.recurringExpenses||[]).map(fixB) } } });
@@ -444,9 +460,10 @@ const hasDoingTask = useMemo(
     const toggleDayGoal = (dk,id) => {
         const gs = getDayGoals(dk), g = gs.find(x => x.id === id); if (!g) return;
         let patch;
+        const focused = !g.done ? (pomoElapsedRef.current || 0) : 0;
         const switchBonus = (!g.doing && !g.done) ? (pomoElapsedRef.current || 0) : 0;
         if (!g.doing && !g.done)      { patch = { doing:true,  done:false, startedAt:new Date().toISOString(), pomodoroMins: g.pomodoroMins||0 }; pomoResetRef.current?.(); pomoElapsedRef.current=0; setPomoOpen(true); }
-        else if (g.doing && !g.done)  { const bonus=pomoElapsedRef.current||0; pomoElapsedRef.current=0; pomoResetRef.current?.(); patch = { doing:false, done:true, startedAt:g.startedAt, elapsedMins:(g.pomodoroMins||0)+bonus }; playDone(soundOn); setPomoOpen(false); }
+        else if (g.doing && !g.done)  { const bonus=pomoElapsedRef.current||0; pomoElapsedRef.current=0; pomoResetRef.current?.(); patch = { doing:false, done:true, startedAt:g.startedAt, elapsedMins:(g.pomodoroMins||0)+bonus }; playDone(soundOn); closePomo(); }
         else                           patch = { doing:false, done:false, startedAt:null, elapsedMins:null, pomodoroMins:null };
         // une seule tâche en cours à la fois : sauvegarder le temps partiel sur l'ancienne
         const updated = gs.map(x => {
@@ -464,11 +481,20 @@ const hasDoingTask = useMemo(
                 const filtered = (dv.goals||[]).filter(tg => tg.carriedFrom !== id);
                 if (filtered.length !== (dv.goals||[]).length) updatedDays[otherDk] = { ...dv, goals: filtered };
             });
-            const nd = { ...d, days: updatedDays };
+            const nd = syncStep(withFocus({ ...d, days: updatedDays }, focused), g, true);
             commitData(nd);
         } else {
-            setDayGoals(dk, updated);
+            {
+            const nd = withFocus({ ...data, days:{ ...data.days, [dk]:{ ...data.days?.[dk], goals:updated } } }, focused);
+            persist(g.done ? syncStep(nd, g, false) : nd);
+            }
         }
+    };
+    // one click = done / not done; a task in progress goes through toggleDayGoal so its time is kept
+    const checkGoal = (dk, g) => {
+        if (g.doing && !g.done) { toggleDayGoal(dk, g.id); return; }
+        if (!g.done) playDone(soundOn);
+        updateDayGoal(dk, g.id, { done:!g.done, doing:false });
     };
     const removeDayGoal = (dk,id) => {
         const g = getDayGoals(dk).find(x => x.id === id);
@@ -476,7 +502,10 @@ const hasDoingTask = useMemo(
         setDayGoals(dk, snap.filter(x => x.id !== id));
         triggerUndo(() => { const d = dataRef.current; commitData({...d,days:{...d.days,[dk]:{...d.days?.[dk],goals:[...(d.days?.[dk]?.goals||[]),g]}}}); }, `"${g?.text}" ${tr("deleted")}`);
     };
-    const updateDayGoal  = (dk,id,patch) => setDayGoals(dk, getDayGoals(dk).map(g => g.id===id ? {...g,...patch} : g));
+    const updateDayGoal  = (dk,id,patch) => {
+        const list = getDayGoals(dk), nd = { ...data, days:{ ...data.days, [dk]:{ ...data.days?.[dk], goals:list.map(g => g.id===id ? {...g,...patch} : g) } } };
+        persist("done" in patch ? syncStep(nd, list.find(g => g.id===id), !!patch.done) : nd);
+    };
     const addDayGoalSubtask = (dk, goalId, text) => {
         if (!text.trim()) return;
         const g = getDayGoals(dk).find(x=>x.id===goalId); if (!g) return;
@@ -525,10 +554,48 @@ const hasDoingTask = useMemo(
     const removeNote = id => removeWithUndo("notes", id, n => n.text);
     const clearDoneNotes = () => { const d = dataRef.current; persist({ ...d, notes:(d.notes || []).filter(n => !n.done) }); triggerUndo(() => commitData(d), L("Notes cochées supprimées", "Ticked notes cleared")); };
 
-    // ── Year → week → step ──
+    // ── Books ──
+    const getBooks   = () => data.books || [];
+    const setBooks   = books => { const d = dataRef.current; persist({ ...d, books }); };
+    const setSettingsNow = patch => { const d = dataRef.current; persist({ ...d, settings:{ ...d.settings, ...patch } }); };
+    const readPages  = (id, n) => {
+        const before = dataRef.current, after = addPages(before, id, n, getTodayKey());
+        if (after === before) return;
+        persist(after);
+        const b = after.books.find(x => x.id === id), was = before.books.find(x => x.id === id);
+        if (b.status === "read" && was.status !== "read") triggerUndo(() => commitData({ ...dataRef.current, books:(dataRef.current.books || []).map(x => x.id === id ? was : x), readingLog:before.readingLog || {} }), L(`"${b.title}" terminé, bravo !`, `"${b.title}" finished, well done!`));
+    };
+    const deleteBook = id => removeWithUndo("books", id, b => b.title);
+    // ── Focus timer ──
+    const pomoMins   = data.settings?.pomoMins || 25;
+    const focusGoal  = data.settings?.focusGoal || 60;
+    const todayFocus = (() => { const v = data.pomodoro?.[todayKey]; return Array.isArray(v) ? v.reduce((n, x) => n + (x.mins || 0), 0) : typeof v === "number" ? v : 0; })();
+    const closePomo  = () => { setPomoOpen(false); };
+    // ── Day notebook: priorities + intention ──
+    const getDayPriorities = dk => data.dayPriorities?.[dk] || [];
+    const setDayPriorities = (dk, list) => { const d = dataRef.current; persist({ ...d, dayPriorities:{ ...(d.dayPriorities || {}), [dk]:list } }); };
+    const getIntention = dk => data.intentions?.[dk] || "";
+    const setIntention = (dk, text) => { const d = dataRef.current; persist({ ...d, intentions:{ ...(d.intentions || {}), [dk]:text } }); };
+
+    // ── Long-term goals ──
     const weekMode = data.settings?.weekMode || "list";
-    const getYearGoals = () => data.settings?.yearGoals || {};
-    const setYearGoals = patch => updateSettings({ yearGoals:{ ...getYearGoals(), ...patch } });
+    const getLongGoals = () => data.longGoals || [];
+    const setLongGoals = f => { const d = dataRef.current; persist({ ...d, longGoals:f(d.longGoals || []) }); };
+    const capGoal      = (() => { const live = getLongGoals().filter(g => !g.doneAt); return live.find(g => g.id === data.settings?.capGoal) || live[0] || null; })();
+    const yearGoals    = data.settings?.yearGoals || {};   // text of the former "Cap" card
+    const setFilmPhotos = f => { const d = dataRef.current; persist({ ...d, filmPhotos:f(d.filmPhotos || []) }); };
+    const filmLinks = {
+        onAddPhotos:list => setFilmPhotos(old => [...old, ...list]),
+        onPatchPhoto:(id, patch) => setFilmPhotos(old => old.map(p => p.id === id ? { ...p, ...patch } : p)),
+        onRemovePhoto:id => removeWithUndo("filmPhotos", id, () => L("Photo", "Photo")),
+        onTogglePart:id => { const h = dataRef.current.settings?.filmHidden || {}; setSettingsNow({ filmHidden:{ ...h, [id]:!h[id] } }); },
+    };
+    const goalLinks = {
+        goals:getLongGoals(), cap:capGoal, oldCap: yearGoals.converted ? "" : (yearGoals.year || "").trim(),
+        onConvert:() => { const g = goalFromCap(yearGoals); setLongGoals(list => [g, ...list]); setSettingsNow({ capGoal:g.id, yearGoals:{ ...yearGoals, converted:true } }); },
+        inDay:stepId => getDayGoals(todayKey).some(g => g.stepId === stepId),
+        onStepToDay:(goal, step) => setDayGoals(todayKey, [...getDayGoals(todayKey), { id:uid(), text:step.text, cat:defaultCatId(), priority:"mid", done:false, createdAt:todayKey, longGoalId:goal.id, stepId:step.id }]),
+    };
 
     // ── Quick add: one sentence → several entries, with a "Noted" card and undo ──
     const quickAdd = (text, day = todayKey) => {
@@ -580,7 +647,7 @@ const hasDoingTask = useMemo(
 
     const changeSkin = id => {
         const run = () => { setSkin(id); try { localStorage.setItem("skin", id); } catch { /* storage unavailable */ } };
-        if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(run); else run();
+        if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(() => flushSync(run)); else run();   // flushSync: the new colours must be on the page before the browser fades to it
     };
 
     // ── Month handlers ──
@@ -590,16 +657,30 @@ const hasDoingTask = useMemo(
 
     // ── Todo (backlog) handlers ──
     const getTodoItems   = ()       => data.todo || [];
-    const setTodoItems   = items    => persist({ ...data, todo: items });
-    const addTodoItem    = (text, cat, pri, extra={}) => { if (!text.trim()) return; setTodoItems([...getTodoItems(), { id:uid(), text:text.trim(), cat, priority:pri, createdAt:getTodayKey(), ...extra }]); };
-    const removeTodoItem = id       => { const snap=getTodoItems(); setTodoItems(snap.filter(x=>x.id!==id)); triggerUndo(()=>{ const d=dataRef.current; commitData({...d,todo:[...(d.todo||[]),snap.find(x=>x.id===id)].filter(Boolean)}); },`"${snap.find(x=>x.id===id)?.text}" ${tr("deleted")}`); };
-    const updateTodoItem = (id, patch) => setTodoItems(getTodoItems().map(x=>x.id===id?{...x,...patch}:x));
+    // f changes { todo, todoDone, days… } from the latest data, so quick clicks never overwrite each other
+    const changeTodo     = f => persist({ ...dataRef.current, ...f(dataRef.current) });
+    const addTodoItem    = (text, cat, pri, extra={}) => { if (!text.trim()) return; changeTodo(d => ({ todo:[...(d.todo||[]), { id:uid(), text:text.trim(), cat, priority:pri, createdAt:getTodayKey(), ...extra }] })); };
+    const removeTodoItem = id => removeWithUndo("todo", id, x => x.text);
+    const updateTodoItem = (id, patch) => changeTodo(d => ({ todo:(d.todo||[]).map(x=>x.id===id?{...x,...patch}:x) }));
+    const finishTodo     = id => changeTodo(d => {
+        const item = (d.todo||[]).find(x=>x.id===id);
+        return item ? { todo:d.todo.filter(x=>x.id!==id), todoDone:[{ ...item, doneAt:getTodayKey() }, ...(d.todoDone||[])] } : {};
+    });
+    const restoreTodo    = id => changeTodo(d => {
+        const found = (d.todoDone||[]).find(x=>x.id===id); if (!found) return {};
+        const item = { ...found }; delete item.doneAt;
+        return { todoDone:d.todoDone.filter(x=>x.id!==id), todo:[...(d.todo||[]), item] };
+    });
     const scheduleTodoToDay = (id, dk) => {
-        const item = getTodoItems().find(x=>x.id===id);
+        const item = (dataRef.current.todo||[]).find(x=>x.id===id);
         if (!item) return;
-        const newDayGoals = [...getDayGoals(dk), { id:uid(), text:item.text, cat:item.cat, priority:item.priority, done:false, createdAt:dk, ...(item.projectId ? { projectId:item.projectId } : {}), ...(item.dueDate ? { dueDate:item.dueDate } : {}) }];
-        const newTodos = getTodoItems().filter(x=>x.id!==id);
-        persist({ ...data, days:{ ...data.days, [dk]:{ ...data.days?.[dk], goals:newDayGoals } }, todo:newTodos });
+        const taskId = uid(), setGoals = (d, goals) => ({ ...d.days, [dk]:{ ...d.days?.[dk], goals } });
+        changeTodo(d => ({
+            days:setGoals(d, [...(d.days?.[dk]?.goals||[]), { id:taskId, text:item.text, cat:item.cat, priority:item.priority, done:false, createdAt:dk, ...(item.projectId ? { projectId:item.projectId } : {}), ...(item.dueDate ? { dueDate:item.dueDate } : {}) }]),
+            todo:d.todo.filter(x=>x.id!==id),
+        }));
+        triggerUndo(() => { const d = dataRef.current; commitData({ ...d, days:setGoals(d, (d.days?.[dk]?.goals||[]).filter(g=>g.id!==taskId)), todo:[...(d.todo||[]), item] }); },
+            `"${item.text}" → ${localDate(dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{ weekday:"long", day:"numeric" })}`);
     };
 
     // ── Habit handlers ──
@@ -642,10 +723,10 @@ const hasDoingTask = useMemo(
         persist({ ...data, habits:{ ...data.habits, weeklyList:list } });
     };
 
-    const addDailyHabit = (text, icon) => {
+    const addDailyHabit = (text, icon, extra = {}) => {
         const list = getDailyHabitsList();
         const id = "dh_" + uid();
-        persist({ ...data, habits:{ ...data.habits, dailyList:[...list,{ id, text, icon }] } });
+        persist({ ...data, habits:{ ...data.habits, dailyList:[...list,{ id, text, icon, ...extra }] } });
     };
     const removeDailyHabit = id => removeHabitWithUndo("dailyList", DAILY_HABITS, id);
     const updateDailyHabit = (id, patch) => {
@@ -684,6 +765,9 @@ const hasDoingTask = useMemo(
         return () => clearInterval(id);
     }, [data]);
 
+    // "Today" always opens on today, whatever day was selected elsewhere
+    const openTab = id => { if (id === "today") setSelectedDay(getTodayKey()); setTab(id); };
+
     // ── Keyboard shortcuts ──
     useEffect(() => {
         const handler = e => {
@@ -696,7 +780,7 @@ const hasDoingTask = useMemo(
             if (e.key==="n" && !typing && !showSearch) { e.preventDefault(); setShowQuickAdd(true); }
             if (e.key==="z"&&(e.ctrlKey||e.metaKey)&&!e.shiftKey) { e.preventDefault(); doUndo(); }
             if (!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing) {
-                if (TAB_SHORTCUTS[e.key]) { setTab(TAB_SHORTCUTS[e.key]); }
+                if (TAB_SHORTCUTS[e.key]) openTab(TAB_SHORTCUTS[e.key]);
             }
         };
         window.addEventListener("keydown", handler);
@@ -707,7 +791,24 @@ const hasDoingTask = useMemo(
     const now      = new Date();
     const monthLabel = MONTHS_FR[now.getMonth()]+" "+now.getFullYear();
 
-    const tabs = [["home","🏠",L("Accueil","Home")],["day","🗓️",L("Semaine","Week")],["month","📆",tr("tab_month")],["habits","🔄",tr("tab_habits")],["todo","📌","To-Do"],["history","📊",tr("tab_history")],["analytics","📈",tr("tab_analytics")],["recipes","🍽️",tr("tab_recipes")],["movies","🎬",tr("tab_movies")],["travel","✈️",L("Voyages","Travel")],["cours","🎓",tr("tab_courses")],["projets","📁",tr("tab_projects")],["budget","💰",tr("tab_budget")]];
+    const groups = [
+        ["hq",      L("Quotidien","Every day"), [["home","🏠",L("Accueil","Home")],["today","📖",L("Aujourd'hui","Today")],["day","🗓️",L("Semaine","Week")],["month","📆",tr("tab_month")],["todo","📌","To-Do"]]],
+        ["studies", L("Études","Studies"),      [["cours","🎓",tr("tab_courses")],["projets","📁",tr("tab_projects")]]],
+        ["well",    L("Bien-être","Wellbeing"), [["goals","🎯",L("Objectifs","Goals")],["habits","🔄",tr("tab_habits")],["bilan","📊",L("Bilan","Review")]]],
+        ["life",    L("Ma vie","My life"),      [["books","📚",L("Livres","Books")],["movies","🎬",tr("tab_movies")],["recipes","🍽️",tr("tab_recipes")],["travel","✈️",L("Voyages","Travel")]]],
+        ["money",   L("Finances","Money"),      [["budget","💰",tr("tab_budget")]]],
+    ];
+    const toggleGroup = id => setSideClosed(cur => { const next = cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id]; try { localStorage.setItem("sideClosed", JSON.stringify(next)); } catch { /* storage unavailable */ } return next; });
+
+    // big clickable header that folds a sidebar group; a dot marks the open page when it is folded away
+    const groupHead = (id, label, open, hasActive) => (
+        <button type="button" className="sb" onClick={() => toggleGroup(id)} aria-expanded={open}
+                style={{ display:"flex", alignItems:"center", gap:8, width:"100%", minHeight:40, border:"none", borderRadius:12, background:"transparent", cursor:"pointer", padding:"8px 12px", color:t.text, fontFamily:FONT_HEAD, fontSize:14, fontWeight:600, textAlign:"left" }}>
+            {label}
+            {hasActive && <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:`rgb(${t.accMid})` }} />}
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={t.textSub} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginLeft:"auto", transform: open ? "rotate(90deg)" : "none", transition:"transform .2s" }}><path d="M6 3l5 5-5 5" /></svg>
+        </button>
+    );
 
     // ── Export / Import ──
     const exportData = () => {
@@ -752,8 +853,10 @@ const hasDoingTask = useMemo(
         if (tab==="month")     return <span style={{ color:H.month }}>{tr("hdr_month")} — {monthLabel}</span>;
         if (tab==="habits")    return <span style={{ color:H.habits }}>{tr("hdr_habits")}</span>;
         if (tab==="todo")      return <span style={{ color:H.todo }}>To-Do — {getTodoItems().length} {getTodoItems().length!==1?tr("idea_pl"):tr("idea_sg")}</span>;
-        if (tab==="history")   return <span style={{ color:H.history }}>{tr("hdr_history")}</span>;
-        if (tab==="analytics") return <span style={{ color:H.analytics }}>{tr("hdr_analytics")}</span>;
+        if (tab==="today")     return <span style={{ color:H.day }}>📖 {L("Aujourd'hui","Today")}</span>;
+        if (tab==="bilan")     return <span style={{ color:H.history }}>📊 {L("Bilan","Review")}</span>;
+        if (tab==="goals")     return <span style={{ color:H.day }}>🎯 {L("Mes objectifs","My goals")}</span>;
+        if (tab==="books")     return <span style={{ color:H.day }}>📚 {L("Livres","Books")} — {getBooks().length} {getBooks().length>1?L("livres","books"):L("livre","book")}</span>;
         if (tab==="recipes")   return <span style={{ color:H.recipes }}>{tr("hdr_recipes")} — {getRecipes().length} {getRecipes().length!==1?tr("recipe_pl"):tr("recipe_sg")}</span>;
         if (tab==="movies")    return <span style={{ color:H.movies }}>{tr("hdr_movies")} — {getMovies().filter(m=>!m.done).length} {tr("to_watch_lbl").toLowerCase()}</span>;
         if (tab==="cours")     return <span style={{ color:H.cours }}>{tr("hdr_courses")} — {getCourses().length} {getCourses().length!==1?tr("subject_pl"):tr("subject_sg")}</span>;
@@ -785,16 +888,25 @@ const hasDoingTask = useMemo(
                         <div style={{ fontSize:11, color:t.textDim, marginTop:4 }}>{now.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"long",day:"numeric",month:"long"})}</div>
                     </div>
                     <div style={{ flex:1, padding:"10px", overflowY:"auto" }}>
-                        <div className="side-section-label" style={{ fontSize:9, color:t.textTiny, padding:"8px 14px 4px", textTransform:"uppercase", letterSpacing:"1.2px", fontWeight:700 }}>{tr("views")}</div>
-                        <div className="tab-list" style={{ display:"flex", flexDirection:"column" }}>
-                            {tabs.map(([id,ico,lbl]) => (
-                                <button key={id} className="sb" style={s.sideBtn(tab===id)} onClick={()=>setTab(id)}>
-                                    <span style={{ fontSize:14 }}>{ico}</span>{lbl}
-                                    <span style={{ fontSize:9, marginLeft:"auto", color:t.textTiny, fontFamily:"monospace" }}>{ (Object.entries(TAB_SHORTCUTS).find(([,v])=>v===id)?.[0]||"").toUpperCase() }</span>
-                                </button>
-                            ))}
-                        </div>
-                        <div className="side-section-label" style={{ fontSize:9, color:t.textTiny, padding:"16px 14px 4px", textTransform:"uppercase", letterSpacing:"1.2px", fontWeight:700 }}>{tr("week_lbl")}</div>
+                        {groups.map(([gid, glabel, items]) => {
+                            const open = !sideClosed.includes(gid);
+                            return (
+                                <div key={gid} style={{ marginBottom:4 }}>
+                                    {groupHead(gid, glabel, open, !open && items.some(([id]) => id === tab))}
+                                    {open && <div className="tab-list" style={{ display:"flex", flexDirection:"column" }}>
+                                        {items.map(([id,ico,lbl]) => (
+                                            <button key={id} className="sb" style={s.sideBtn(tab===id)} onClick={()=>openTab(id)}>
+                                                <span style={{ fontSize:14 }}>{ico}</span>{lbl}
+                                                <span style={{ fontSize:9, marginLeft:"auto", color:t.textTiny, fontFamily:"monospace" }}>{ (Object.entries(TAB_SHORTCUTS).find(([,v])=>v===id)?.[0]||"").toUpperCase() }</span>
+                                            </button>
+                                        ))}
+                                    </div>}
+                                </div>
+                            );
+                        })}
+                        <div style={{ height:1, background:t.divider, margin:"10px 8px 6px" }} />
+                        {groupHead("week", tr("week_lbl"), !sideClosed.includes("week"), false)}
+                        {!sideClosed.includes("week") && <>
                         <div style={{ display:"flex", alignItems:"center", gap:4, padding:"2px 10px 6px" }}>
                             <button className="bt" onClick={()=>setSideWeekOff(o=>o-1)} style={{ ...btnStyle(false), width:24, height:24, fontSize:11, flexShrink:0 }}>◀</button>
                             <button style={{ flex:1, background:"none", border:"none", cursor:"pointer", fontSize:10, color:sideWeekOff===0?"rgb(var(--acc))":t.textSub, fontWeight:sideWeekOff===0?700:400, textAlign:"center", padding:"2px 0" }}
@@ -808,7 +920,7 @@ const hasDoingTask = useMemo(
                                 const dk=sideWeekDays[i], dg=getDayGoals(dk);
                                 const dgCommitted=dg.filter(g=>!g.isBonus), dd=dgCommitted.filter(g=>g.done).length;
                                 const dh=getDayHabits(dk), isToday=dk===todayKey, isFuture=dk>todayKey;
-                                const isActive=(tab==="day"||tab==="habits")&&selectedDay===dk;
+                                const isActive=(tab==="day"||tab==="habits"||tab==="today")&&selectedDay===dk;
                                 const dailyTotal=getDayHabitsList(dk).length, habitsAllDone=dailyTotal>0&&dh.length>=dailyTotal;
                                 const dayScoreTarget = getSettings().scoreTarget;
                                 const dayEarned = dg.filter(g=>g.done&&g.level&&!g.isBonus).reduce((s,g)=>s+g.level,0);
@@ -816,7 +928,7 @@ const hasDoingTask = useMemo(
                                 const taskColor = dgCommitted.length>0&&dd===dgCommitted.length ? "#34d399" : scoreReached ? "#4ade80" : "#f97316";
                                 return (
                                     <button key={dk} className="sb" style={{ ...s.sideBtn(isActive), borderLeft:isToday?"2px solid rgb(var(--acc))":isFuture?"2px solid rgba(var(--acc),0.25)":"2px solid transparent" }}
-                                            onClick={()=>{ if(tab!=="habits") setTab("day"); setSelectedDay(dk); }}
+                                            onClick={()=>{ if(tab!=="habits"&&tab!=="today") setTab("day"); setSelectedDay(dk); }}
                                             onDragOver={e=>e.preventDefault()}
                                             onDrop={e=>{ e.preventDefault(); const todoId=e.dataTransfer.getData("todoId"); if(todoId) scheduleTodoToDay(todoId,dk); }}>
                                         <span style={{ fontSize:10, fontWeight:600, width:22, color:isFuture?t.textSub:undefined }}>{d.slice(0,3)}</span>
@@ -833,12 +945,13 @@ const hasDoingTask = useMemo(
                                 );
                             })}
                         </div>
+                        </>}
                     </div>
                 </div>
 
                 {/* ── Main ── */}
                 <div style={{ position:"relative", zIndex:1, flex:1, display:"flex", flexDirection:"column", overflow:"hidden", minWidth:0 }}>
-                    <div id="main-header" style={{ padding:"12px 24px", borderBottom:`1px solid ${t.glassBdr}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:t.glass, backdropFilter:"blur(20px)", WebkitBackdropFilter:"blur(20px)", flexShrink:0, gap:10 }}>
+                    <div id="main-header" style={{ position:"relative", zIndex:showTheme?20:"auto", padding:"12px 24px", borderBottom:`1px solid ${t.glassBdr}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:t.glass, backdropFilter:"blur(20px)", WebkitBackdropFilter:"blur(20px)", flexShrink:0, gap:10 }}>
                         <div style={{ display:"flex", alignItems:"center", gap:10, minWidth:0 }}>
                             <div style={{ fontSize:17, fontWeight:500, fontFamily:FONT_HEAD, letterSpacing:"-0.02em", whiteSpace:"nowrap" }}>{headerTitle()}</div>
                         </div>
@@ -867,7 +980,7 @@ const hasDoingTask = useMemo(
                             <input ref={importRef} type="file" accept=".json" style={{ display:"none" }} onChange={importData} />
                             <button className="bt" onClick={()=>importRef.current?.click()} style={btnStyle(false)} title={tr("tip_import_json")}>⬆️</button>
                             <button className="bt" onClick={()=>setShowCats(true)} style={btnStyle(showCats)} title={L("Catégories","Categories")}>🏷️</button>
-                            <button className="bt" onClick={()=>setPomoOpen(v=>!v)} style={btnStyle(pomoOpen)} title="Pomodoro">⏱</button>
+                            <button className="bt" onClick={()=>{ if (pomoOpen && !hasDoingTask) { if (pomoElapsedRef.current > 0) logPomodoro(pomoElapsedRef.current, ""); closePomo(); } else { setPomoOpen(true); } }} style={btnStyle(pomoOpen)} title="Pomodoro">⏱</button>
                             {tab==="day" && (
                                 <button className="bt" onClick={()=>setShowDayPre(!showDayPre)}
                                         style={{ padding:"7px 12px", borderRadius:10, border:`1px solid ${showDayPre?"rgba(var(--acc),0.5)":t.inpBdr}`, background:showDayPre?t.filterActive:"transparent", color:showDayPre?"rgb(var(--acc-hi))":t.textSub, fontSize:12, cursor:"pointer", fontWeight:500, height:34 }}>
@@ -913,7 +1026,7 @@ const hasDoingTask = useMemo(
                     <div id="main-content" style={{ flex:1, overflowY:"auto", padding:"22px 26px" }}>
                         {tab==="day" && weekMode==="book" && <WeekBook selectedDay={selectedDay} onSelectDay={setSelectedDay} onMode={m=>updateSettings({ weekMode:m })} t={t} d={{
                             getGoals:getDayGoals, events:getEvents(), getSessions:getCourseSessions,
-                            onCheck:(dk,g)=>{ if (!g.done) playDone(soundOn); updateDayGoal(dk, g.id, { done:!g.done, doing:false }); },
+                            onCheck:checkGoal,
                             onAddGoal:(dk,text)=>addDayGoal(dk,text), onAddEvent:addEvent, onDeleteEvent:deleteEvent, onSkipEvent:skipEvent,
                             onOpenDay:dk=>{ setSelectedDay(dk); updateSettings({ weekMode:"list" }); },
                             getPriorities:wk=>data.weekPriorities?.[wk] || [], onPriorities:(wk,list)=>persist({ ...data, weekPriorities:{ ...(data.weekPriorities||{}), [wk]:list } }),
@@ -927,25 +1040,44 @@ const hasDoingTask = useMemo(
                         {tab==="home"      && <HomeView s={s} t={t} h={{
                             name:data.settings?.name, onQuickAdd:text=>quickAdd(text, todayKey), dayKey:todayKey, data,
                             goals:getDayGoals(todayKey), soft:!!data.softDays?.[todayKey], onToggleSoft:()=>toggleSoftDay(todayKey),
-                            onCheck:g=>{ if (!g.done) playDone(soundOn); updateDayGoal(todayKey, g.id, { done:!g.done, doing:false }); },
+                            onCheck:g=>checkGoal(todayKey, g), onStart:id=>toggleDayGoal(todayKey, id),
                             onPostpone:id=>moveGoalsToTomorrow(todayKey,[id]), onMoveRest:ids=>moveGoalsToTomorrow(todayKey,ids),
                             onAddGoal:text=>addDayGoal(todayKey,text), onAddMe:text=>addMeGoal(todayKey,text), onPlan:()=>{ setSelectedDay(todayKey); setTab("day"); },
-                            events:getEvents(), sessions:getCourseSessions(todayKey), onAddEvent:addEvent, onSkipEvent:skipEvent, onDeleteEvent:deleteEvent,
+                            events:getEvents(), sessions:getCourseSessions(todayKey), onOpenDay:()=>openTab("today"),
                             water:getWellness(todayKey).water||0, waterGoal, onWater:n=>addWater(todayKey,n), sleep:getWellness(todayKey).sleep ?? null, onSleep:h=>setWellness(todayKey,{ sleep:h }),
                             habits:getDayHabitsList(todayKey), habitsDone:getDayHabits(todayKey), onToggleHabit:id=>toggleDayHabit(todayKey,id), onManageHabits:()=>setTab("habits"),
                             onPickDay:dk=>{ setSelectedDay(dk); setTab("day"); },
-                            yearGoals:getYearGoals(), onYearGoals:setYearGoals,
+                            cap:{ ...goalLinks, onOpen:id=>{ setOpenGoal(id); setTab("goals"); }, onOpenAll:()=>{ setOpenGoal(null); setTab("goals"); } },
                             reminders:data.settings?.reminders, onReminders:list=>updateSettings({ reminders:list }),
                             monthThemes:data.settings?.monthThemes||{}, onMonthTheme:(mk,v)=>updateSettings({ monthThemes:{ ...(data.settings?.monthThemes||{}), [mk]:v } }),
-                            alive:data.alive||[], onAddAlive:(text,date)=>persist({ ...data, alive:[...(data.alive||[]), { id:uid(), date, text }] }), onOpenAlive:()=>setTab("history"),
-                            onAddStep:text=>{ const gs=getDayGoals(todayKey); if (gs.some(g=>g.text===text)) return; setDayGoals(todayKey,[...gs,{ id:uid(), text, cat:defaultCatId(), priority:"mid", done:false, createdAt:todayKey, goalStep:true }]); },
+                            alive:data.alive||[], onAddAlive:(text,date)=>persist({ ...data, alive:[...(data.alive||[]), { id:uid(), date, text }] }), onOpenAlive:()=>{ setBilanSub("history"); setTab("bilan"); },
+                            books:getBooks(), currentBook:currentBook(getBooks(), data.settings), pagesToday:pagesOn(data, todayKey), pagesGoal:data.settings?.pagesGoal, onPages:readPages, onOpenBooks:()=>setTab("books"),
+                            supps:getDayHabitsList(todayKey).filter(h=>h.supp), hasSupps:getDailyHabitsList().some(h=>h.supp), onAddSupp:text=>addDailyHabit(text,"💊",{ supp:true }),
                         }} />}
+                        {tab==="today"     && <DayBook selectedDay={selectedDay} onSelectDay={setSelectedDay} t={t} d={{
+                            getGoals:getDayGoals, events:getEvents(), getSessions:getCourseSessions,
+                            onCheck:checkGoal,
+                            onAddGoal:(dk,text)=>addDayGoal(dk,text), onAddEvent:addEvent, onDeleteEvent:deleteEvent, onSkipEvent:skipEvent,
+                            onStart:(dk,g)=>toggleDayGoal(dk, g.id), getPriorities:getDayPriorities, onPriorities:setDayPriorities, getIntention, onIntention:setIntention,
+                            getHabits:getDayHabitsList, getHabitsDone:getDayHabits, onToggleHabit:(dk,id)=>toggleDayHabit(dk,id),
+                            getJournal:getDayJournal, onJournal:setDayJournal,
+                        }} />}
+                        {tab==="goals"     && <GoalsView {...goalLinks} film={filmLinks} data={data} openId={openGoal} onOpenId={setOpenGoal} habits={getDailyHabitsList()}
+                            onSave={g=>setLongGoals(list=>list.some(x=>x.id===g.id)?list.map(x=>x.id===g.id?g:x):[g,...list])} onUpdate={(id,patch)=>setLongGoals(list=>list.map(x=>x.id===id?{...x,...patch}:x))}
+                            onDelete={id=>removeWithUndo("longGoals",id,g=>g.title)} onCap={id=>setSettingsNow({ capGoal:id })} s={s} t={t} />}
+                        {tab==="books"     && <BooksView books={getBooks()} log={data.readingLog||{}} settings={data.settings} dayKey={todayKey} onBooks={setBooks} onSettings={setSettingsNow} onPages={readPages} onDelete={deleteBook} s={s} t={t} />}
                         {tab==="month"     && <MonthView tasks={getMonthTasks()} monthLabel={monthLabel} onAdd={addMonthTask} onToggle={toggleMonthTask} onRemove={removeMonthTask} s={s} t={t} />}
                         {tab==="habits"    && <HabitsView weekDone={getWeekHabits(getWeekKey(new Date(selectedDay+"T12:00:00")))} dayDone={getDayHabits(selectedDay)} onToggleWeek={id=>toggleWeekHabit(id,getWeekKey(new Date(selectedDay+"T12:00:00")))} onToggleDay={id=>toggleDayHabit(selectedDay,id)} habitsData={data.habits} weekKey={getWeekKey(new Date(selectedDay+"T12:00:00"))} selectedDay={selectedDay} weeklyHabits={getWeeklyHabitsList()} dailyHabits={getDailyHabitsList()} onAddWeekly={addWeeklyHabit} onRemoveWeekly={removeWeeklyHabit} onUpdateWeekly={updateWeeklyHabit} onReorderWeekly={reorderWeeklyHabits} onAddDaily={addDailyHabit} onRemoveDaily={removeDailyHabit} onUpdateDaily={updateDailyHabit} onReorderDaily={reorderDailyHabits}s={s} t={t} />}
-                        {tab==="todo"      && <NotesPanel notes={getNotes()} onAdd={addNote} onToggle={toggleNote} onRemove={removeNote} onClearDone={clearDoneNotes} s={s} t={t} />}
-                        {tab==="todo"      && <TodoView items={getTodoItems()} projects={getProjects().filter(p=>!p.archived)} onAdd={addTodoItem} onRemove={removeTodoItem} onUpdate={updateTodoItem} onScheduleToDay={scheduleTodoToDay} s={s} t={t} />}
-                        {tab==="history"   && <HistoryView data={data} onDeletePomodoro={deletePomodoro} onJournalChange={(dk,tx)=>setDayJournal(dk,tx)} onRemoveAlive={id=>persist({ ...data, alive:(data.alive||[]).filter(m=>m.id!==id) })} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} s={s} t={t} />}
-                        {tab==="analytics" && <AnalyticsView data={data} weekKey={weekKey} monthKey={monthKey} dailyHabitsCount={getDailyHabitsList().length} journal={data.journal||{}} weekReviews={data.weekReviews||{}} pomodoro={data.pomodoro||{}} settings={getSettings()} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} t={t} s={s} />}
+                        {tab==="todo"      && <TodoView items={getTodoItems()} done={data.todoDone||[]} onDone={finishTodo} onRestore={restoreTodo} onForget={id=>removeWithUndo("todoDone",id,x=>x.text)} projects={getProjects().filter(p=>!p.archived)} onAdd={addTodoItem} onRemove={removeTodoItem} onUpdate={updateTodoItem} onScheduleToDay={scheduleTodoToDay} s={s} t={t} />}
+                        {tab==="todo"      && <div style={{ marginTop:28 }}><NotesPanel notes={getNotes()} onAdd={addNote} onToggle={toggleNote} onRemove={removeNote} onClearDone={clearDoneNotes} s={s} t={t} /></div>}
+                        {tab==="bilan"     && <div role="tablist" style={{ display:"inline-flex", padding:3, borderRadius:999, border:`1px solid ${t.inpBdr}`, background:t.card, marginBottom:16 }}>
+                            {[["history",L("📝 Historique","📝 History")],["analytics",L("📈 Statistiques","📈 Stats")]].map(([id,lbl]) => (
+                                <button key={id} type="button" role="tab" aria-selected={bilanSub===id} onClick={()=>setBilanSub(id)}
+                                        style={{ padding:"8px 18px", borderRadius:999, border:"none", background:bilanSub===id?t.btn:"transparent", color:bilanSub===id?t.btnInk:t.textSub, fontWeight:600, fontSize:13, cursor:"pointer" }}>{lbl}</button>
+                            ))}
+                        </div>}
+                        {tab==="bilan" && bilanSub==="history" && <HistoryView data={data} onDeletePomodoro={deletePomodoro} onJournalChange={(dk,tx)=>setDayJournal(dk,tx)} onRemoveAlive={id=>persist({ ...data, alive:(data.alive||[]).filter(m=>m.id!==id) })} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} s={s} t={t} />}
+                        {tab==="bilan" && bilanSub==="analytics" && <AnalyticsView data={data} weekKey={weekKey} monthKey={monthKey} dailyHabitsCount={getDailyHabitsList().length} journal={data.journal||{}} weekReviews={data.weekReviews||{}} pomodoro={data.pomodoro||{}} settings={getSettings()} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} t={t} s={s} />}
                         {tab==="recipes"   && <RecipesView recipes={getRecipes()} meals={data.meals||{}} shopping={data.shopping||{}} onAdd={addRecipe} onUpdate={updateRecipe} onDelete={deleteRecipe} onAddMeal={addMeal} onRemoveMeal={removeMeal} onUpdateShopping={patch=>persist({ ...data, shopping:{ ...(data.shopping||{}), ...patch } })} s={s} t={t} />}
                         {tab==="travel"    && <Suspense fallback={null}><TravelView travel={data.travel||{}} onChange={patch=>persist({ ...data, travel:{ ...(data.travel||{}), ...patch } })} s={s} t={t} /></Suspense>}
                         {tab==="movies"    && <MoviesView movies={getMovies()} onAdd={addMovie} onRemove={removeMovie} onSetStatus={setMovieStatus} onReorder={reorderMovies} onUpdate={updateMovie} s={s} t={t} />}
@@ -994,7 +1126,7 @@ const hasDoingTask = useMemo(
                 )}
                 {noted && <NotedCard lines={noted.lines} onUndo={()=>{ commitData(noted.prev); setNoted(null); }} onClose={()=>setNoted(null)} t={t} />}
                 {cele != null && <StarCelebration count={cele} onClose={()=>setCele(null)} t={t} />}
-                {(pomoOpen || hasDoingTask) && <PomodoroWidget soundOn={soundOn} onClose={()=>setPomoOpen(false)} onWorkComplete={logPomodoro} allTasks={getDayGoals(todayKey).filter(g=>!g.done)} doingTasks={getDayGoals(todayKey).filter(g=>g.doing&&!g.done)} elapsedRef={pomoElapsedRef} resetRef={pomoResetRef} t={t} />}
+                {(pomoOpen || hasDoingTask) && <PomodoroWidget soundOn={soundOn} onClose={closePomo} onWorkComplete={logPomodoro} workMins={pomoMins} onWorkMins={m=>setSettingsNow({ pomoMins:m })} todayMins={todayFocus} focusGoal={focusGoal} pinned={hasDoingTask} allTasks={getDayGoals(todayKey).filter(g=>!g.done)} doingTasks={getDayGoals(todayKey).filter(g=>g.doing&&!g.done)} elapsedRef={pomoElapsedRef} resetRef={pomoResetRef} t={t} />}
             </div>
         </>
     );

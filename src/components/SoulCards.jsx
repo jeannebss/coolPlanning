@@ -2,10 +2,13 @@ import { useState } from "react";
 import { CardTitle, GlassCard } from "./DayExtras.jsx";
 import { appendSpoken, useDictation } from "../lib/dictation.js";
 import { L, _LANG } from "../lib/i18n.js";
+import { FONT_EM } from "../lib/theme.js";
 import { getMonthKey } from "../lib/utils.js";
 
 // ── Cards for the softer side of life: alive moments, gentle reminders ────────
 
+const remCard = { position:"absolute", inset:0, borderRadius:20, boxShadow:"0 10px 24px -16px rgba(90,10,40,0.6)" };
+const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const loc = () => _LANG === "fr" ? "fr-FR" : "en-US";
 const fmtDay = dk => new Date(dk + "T12:00:00").toLocaleDateString(loc(), { day:"numeric", month:"long", year:"numeric" });
 
@@ -123,6 +126,8 @@ export function RemindersCard({ reminders, themes, onReminders, onTheme, s, t, d
     // one reminder in the spotlight each day, the user can flip through them
     const [dayIdx] = useState(() => Math.floor(Date.now() / 86400000));
     const [offset, setOffset] = useState(0);
+    const [leaving, setLeaving] = useState(false);
+    const nextReminder = () => { if (leaving) return; setLeaving(true); setTimeout(() => { setOffset(o => o + 1); setLeaving(false); }, reducedMotion() ? 0 : 380); };
     const cur = list.length ? list[((dayIdx + offset) % list.length + list.length) % list.length] : null;
     const monthName = new Date().toLocaleDateString(loc(), { month:"long" });
 
@@ -133,6 +138,23 @@ export function RemindersCard({ reminders, themes, onReminders, onTheme, s, t, d
     return (
         <GlassCard s={s} delay={delay} label={L("Rappels doux", "Gentle reminders")}>
             <CardTitle main={L("Rappels", "Gentle")} accent={L("doux", "reminders")} t={t} />
+
+            {/* today's reminder: a little stack of cards, tap to flip to the next one */}
+            {cur && !editing && (
+                <div style={{ position:"relative", height:172, margin:"26px 12px 30px" }}>
+                    {list.length > 2 && <div aria-hidden="true" className="rem-back" style={{ ...remCard, transform:"rotate(4.5deg) translate(6px,4px)", background:"linear-gradient(150deg,#f7e6d8,#efd2c4)" }} />}
+                    {list.length > 1 && <div aria-hidden="true" className="rem-back" style={{ ...remCard, transform:"rotate(-3.5deg) translate(-4px,2px)", background:"linear-gradient(150deg,#f9d9e3,#f1bccd)" }} />}
+                    <button key={offset} type="button" onClick={nextReminder} disabled={list.length < 2} className={leaving ? "rem-out" : "rem-in"}
+                            aria-label={list.length > 1 ? L("Rappel suivant", "Next reminder") : cur.text}
+                            style={{ ...remCard, cursor: list.length > 1 ? "pointer" : "default", border:"none", padding:"26px 22px 14px", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:8,
+                                background:"linear-gradient(150deg,#f8c3d3 0%,#ef93b2 60%,#e27ba0 100%)", boxShadow:"0 18px 34px -18px rgba(90,10,40,0.7), inset 0 1px 0 rgba(255,255,255,0.5)" }}>
+                        <span aria-hidden="true" style={{ position:"absolute", top:-9, left:"50%", width:74, height:20, marginLeft:-37, transform:"rotate(-3deg)", background:"rgba(250,236,200,0.72)", boxShadow:"0 1px 2px rgba(0,0,0,0.12)" }} />
+                        <span aria-hidden="true" style={{ position:"absolute", top:12, left:14, width:30, height:30, borderRadius:"50%", display:"grid", placeItems:"center", fontSize:16, background:"rgba(255,255,255,0.55)" }}>{cur.icon}</span>
+                        <span aria-live="polite" style={{ fontFamily:FONT_EM, fontStyle:"italic", fontSize:17, lineHeight:1.4, color:"#3a0a1e", textAlign:"center", maxWidth:340 }}>{cur.text}</span>
+                        {list.length > 1 && <span style={{ position:"absolute", bottom:9, right:14, fontSize:10, color:"rgba(58,10,30,0.6)", letterSpacing:"0.04em" }}>{L("touche pour la suivante", "tap for the next one")} ›</span>}
+                    </button>
+                </div>
+            )}
 
             {/* theme of the month */}
             <div style={{ marginBottom:14, padding:"12px 14px", borderRadius:16, background:`linear-gradient(100deg,rgba(${t.accHi},0.14),rgba(${t.accMid},0.16))` }}>
@@ -164,15 +186,6 @@ export function RemindersCard({ reminders, themes, onReminders, onTheme, s, t, d
                 )}
             </div>
 
-            {/* today's reminder */}
-            {cur && !editing && (
-                <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                    <span aria-hidden="true" style={{ fontSize:22 }}>{cur.icon}</span>
-                    <p aria-live="polite" style={{ flex:1, margin:0, fontSize:14, color:t.text, lineHeight:1.5 }}>{cur.text}</p>
-                    {list.length > 1 && <button type="button" onClick={() => setOffset(o => o + 1)} aria-label={L("Rappel suivant", "Next reminder")} title={L("Rappel suivant", "Next reminder")}
-                                                style={{ width:34, height:34, flexShrink:0, borderRadius:"50%", border:`1px solid ${t.inpBdr}`, background:t.inp, color:t.textSub, cursor:"pointer" }}>›</button>}
-                </div>
-            )}
 
             {/* manage the list */}
             {editing && (

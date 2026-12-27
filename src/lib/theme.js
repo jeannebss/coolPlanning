@@ -48,13 +48,13 @@ export const THEME = {
         skin:"dark", isDark:true, ...VIOLET,
         bg:"#08080f", bgImg:"radial-gradient(ellipse 800px 600px at -10% -5%,rgba(139,92,246,0.1) 0%,transparent 60%),radial-gradient(ellipse 600px 500px at 110% 110%,rgba(56,189,248,0.06) 0%,transparent 60%)",
         glass:"rgba(8,8,20,0.87)", glassBdr:"rgba(255,255,255,0.07)", card:"rgba(255,255,255,0.03)", cardBdr:"rgba(255,255,255,0.08)",
-        divider:"rgba(255,255,255,0.07)", text:"#e2e8f0", textSub:"#64748b", textDim:"#334155", textTiny:"#1e293b",
+        divider:"rgba(255,255,255,0.07)", text:"#e2e8f0", textSub:"#a8b3c7", textDim:"#8490a6", textTiny:"#6b778e",
         inp:"rgba(255,255,255,0.05)", inpBdr:"rgba(255,255,255,0.1)", sel:"rgba(255,255,255,0.06)",
         statCard:"linear-gradient(145deg,rgba(255,255,255,0.05),rgba(255,255,255,0.02))", statBdr:"rgba(255,255,255,0.09)",
         habitBg:"rgba(255,255,255,0.04)", progressBg:"rgba(255,255,255,0.06)", filterActive:"rgba(139,92,246,0.15)",
         filterBdr:"rgba(255,255,255,0.08)", presetBg:"rgba(255,255,255,0.04)", weekCtxBg:"rgba(255,255,255,0.03)",
         tagDone:"rgba(52,211,153,0.1)", tagDoneBdr:"rgba(52,211,153,0.25)", tagBg:"rgba(255,255,255,0.04)", tagBdr:"rgba(255,255,255,0.06)",
-        sideActiveBg:"rgba(139,92,246,0.14)", sideActiveTxt:"#c4b5fd", sideTxt:"#64748b",
+        sideActiveBg:"rgba(139,92,246,0.14)", sideActiveTxt:"#c4b5fd", sideTxt:"#a8b3c7",
         monthSlot:"rgba(255,255,255,0.04)", monthSlotBdr:"rgba(255,255,255,0.07)", monthEmpty:"rgba(255,255,255,0.02)", monthEmptyBdr:"rgba(255,255,255,0.04)",
         orb1:"rgba(139,92,246,0.06)", orb2:"rgba(56,189,248,0.04)", orb3:"transparent", checkboxBdr:"rgba(255,255,255,0.18)", delColor:"#475569",
         hi:"rgba(255,255,255,0.06)", shadow:"rgba(0,0,0,0.5)", pane:"rgba(16,16,30,0.96)", flake:"rgba(226,232,240,0.7)",
@@ -148,6 +148,35 @@ export const makeCSS = () => `
   .wb-frame-closing, .wb-late-closing { animation: wbLateOut .95s ease-in forwards; }
   .wb-scroll { scrollbar-width:thin; scrollbar-color:rgba(80,30,50,0.18) transparent; }
   @media (prefers-reduced-motion: reduce) { .wb-flip-next,.wb-flip-prev,.wb-cover-open,.wb-cover-close,[class*="wb-spread-"],[class*="wb-left-"],[class*="wb-frame-"],[class*="wb-late-"] { animation:none; } }
+  @keyframes remOut { to { transform: translate(115%, -10px) rotate(16deg); opacity:0; } }
+  @keyframes remIn  { from { transform: scale(.94) rotate(-2deg); opacity:.4; } to { transform:none; opacity:1; } }
+  .rem-out { animation: remOut .38s cubic-bezier(.5,0,.75,0) forwards; }
+  .rem-in  { animation: remIn .42s cubic-bezier(.2,.8,.2,1) both; }
+  .rem-in:hover { transform: translateY(-2px) rotate(-.6deg); transition: transform .25s; }
+  @media (prefers-reduced-motion: reduce) { .rem-out, .rem-in { animation:none; } }
+  @keyframes noteIn { from { opacity:0; transform:translateY(-14px) scale(1.04); } to { opacity:1; transform:none; } }
+  @keyframes noteOff { 30% { transform:rotate(-5deg) translateY(-8px); opacity:1; } to { transform:translate(-60px,55vh) rotate(-24deg) scale(.5); opacity:0; } }
+  @keyframes noteOpen { from { opacity:0; transform:rotate(-4deg) scale(.7,.4); } to { opacity:1; transform:none; } }
+  @keyframes jarShake { 0%,100% { transform:none; } 25% { transform:rotate(-7deg); } 75% { transform:rotate(7deg); } }
+  .note-in { animation: noteIn .35s cubic-bezier(.2,.8,.2,1) backwards; transition: transform .2s; }
+  .note-in:hover { transform: translateY(-4px); }
+  .note-off { animation: noteOff .5s cubic-bezier(.5,0,.8,.6) forwards; pointer-events:none; z-index:6; }
+  .note-open { animation: noteOpen .4s cubic-bezier(.2,1.1,.4,1) both; }
+  .note-check:hover { background:rgba(74,24,48,0.2)!important; }
+  .jar:not(:disabled):hover svg { animation: jarShake .4s ease 2; }
+  @keyframes filmIn { from { opacity:0; } to { opacity:1; } }
+  @keyframes filmPan { from { transform:scale(1.02); } to { transform:scale(1.14) translate(-1.5%,1.5%); } }
+  @keyframes filmUp { from { opacity:0; transform:translateY(26px); } to { opacity:1; transform:none; } }
+  @keyframes filmBar { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+  .film-scene { animation: filmIn .7s ease both; }
+  .film-pan { animation: filmPan 9s ease-out both; }
+  .film-up { animation: filmUp .8s cubic-bezier(.2,.8,.2,1) .15s both; }
+  .film-bar { animation: filmBar 5.5s linear both; }
+  .vb-card { transition: transform .25s; }
+  .vb-card:hover { transform: translateY(-5px); }
+  @keyframes nowPulse { 0%,100% { box-shadow:0 0 0 0 rgba(214,69,95,0.45); } 50% { box-shadow:0 0 0 5px rgba(214,69,95,0); } }
+  .db-now { animation: nowPulse 2.4s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .db-now { animation:none; } }
   @media (prefers-reduced-motion: reduce) { .mic-on { animation: none; } }
   @keyframes themeFlip { 0%{transform:rotate(0) scale(1)} 50%{transform:rotate(180deg) scale(0.8)} 100%{transform:rotate(360deg) scale(1)} }
   @keyframes slideUp { from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }
@@ -264,6 +293,6 @@ export function mkS(t) {
         goalItem: done => ({ display:"flex", flexDirection:"column", borderRadius:12, marginBottom:3, background:done?"rgba(52,211,153,0.05)":"transparent", transition:"background 0.2s,border 0.2s" }),
         delBtn:   { background:"none", border:"none", color:t.delColor, cursor:"pointer", fontSize:13, padding:"2px 5px" },
         sideBtn:  a => ({ display:"flex", alignItems:"center", gap:9, width:"100%", padding:"9px 16px", borderRadius:12, border:"none", cursor:"pointer", background:a?t.sideActiveBg:"transparent", color:a?t.sideActiveTxt:t.sideTxt, fontSize:13, textAlign:"left", fontWeight:a?600:400, marginBottom:1 }),
-        iconBtn:  { width:34, height:34, borderRadius:10, border:`1px solid`, borderColor:"transparent", background:"transparent", fontSize:15, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", transition:"all 0.15s" },
+        iconBtn:  { width:34, height:34, borderRadius:10, borderWidth:1, borderStyle:"solid", borderColor:"transparent", background:"transparent", fontSize:15, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", transition:"all 0.15s" },
     };
 }

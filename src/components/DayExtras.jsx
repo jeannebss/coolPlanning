@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
-import { CATEGORIES, catCol } from "../lib/categories.js";
-import { dayPoints, dowOf, eventsOn } from "../lib/agenda.js";
+import { dayPoints, dowOf } from "../lib/agenda.js";
 import { L, _LANG } from "../lib/i18n.js";
 import { FONT_HEAD } from "../lib/theme.js";
 import { localDate } from "../lib/utils.js";
@@ -188,98 +187,6 @@ export function StarsCard({ data, dayKey, todayKey, onPickDay, s, t, delay }) {
             <p style={{ margin:"12px 0 0", fontSize:12, color:t.textSub }}>
                 {L("Un jour s'allume dès que 3 petites choses sont faites : tâches, habitudes ou ton objectif d'eau. Rien ne se remet à zéro.", "A day lights up once three small things are done: tasks, habits or your water goal. Nothing resets.")}
             </p>
-        </GlassCard>
-    );
-}
-
-// ── Agenda: timed and repeating events ────────────────────────────────────────
-
-export function AgendaCard({ events, sessions = [], dayKey, onAdd, onSkip, onDelete, s, t, delay }) {
-    const list = eventsOn(events, dayKey);
-    const [title, setTitle] = useState("");
-    const [time, setTime] = useState("");
-    const [repeat, setRepeat] = useState("");
-    const [cat, setCat] = useState(CATEGORIES[0]?.id || "");
-    const add = e => {
-        e.preventDefault(); if (!title.trim()) return;
-        const dow = dowOf(dayKey);
-        onAdd({ title:title.trim(), date:dayKey, time, cat, repeat: repeat === "w" ? [dow] : repeat === "d" ? [0,1,2,3,4,5,6] : repeat === "wd" ? [0,1,2,3,4] : null });
-        setTitle(""); setTime(""); setRepeat("");
-    };
-    const repLabel = e => !e.repeat ? "" : e.repeat.length === 7 ? L("tous les jours", "every day") : (L("chaque ", "every ") + e.repeat.map(i => DOW_SHORT()[i]).join(" · "));
-    return (
-        <GlassCard s={s} delay={delay} label={L("Agenda", "Calendar")}>
-            <CardTitle main={L("Agenda", "Calendar")} right={list.length + sessions.length ? `${list.length + sessions.length}` : ""} t={t} />
-            {sessions.length > 0 && (
-                <div style={{ display:"grid", gap:6, marginBottom:6 }}>
-                    {sessions.map(cs => (
-                        <div key={cs.courseId + cs.slotId} style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 12px", borderRadius:14, background:t.inp, opacity: cs.done ? 0.6 : 1 }}>
-                            <span style={{ minWidth:42, fontSize:13, color:t.textSub, fontVariantNumeric:"tabular-nums" }}>{cs.startTime}</span>
-                            <span style={{ width:9, height:9, borderRadius:"50%", flexShrink:0, background:cs.courseColor || "#60a5fa" }} />
-                            <span style={{ flex:1, minWidth:0, fontSize:13, color:t.text, textDecoration: cs.done ? "line-through" : "none" }}>{cs.courseEmoji} {cs.courseName} <span style={{ fontSize:11, color:t.textDim }}>· {cs.type} · {cs.endTime}</span></span>
-                        </div>
-                    ))}
-                </div>
-            )}
-            {list.length === 0 && sessions.length === 0
-                ? <p style={{ margin:"0 0 10px", fontSize:13, color:t.textSub }}>{L("Rien de prévu. Essaie « yoga jeu 19h » dans l'ajout rapide.", "Nothing booked. Try “yoga Thu 7pm” in quick add.")}</p>
-                : <div style={{ display:"grid", gap:6, marginBottom:10 }}>
-                    {list.map(e => (
-                        <div key={e.id} className="fu" style={{ display:"flex", alignItems:"center", gap:10, padding:"6px 6px 6px 12px", borderRadius:14, background:t.inp }}>
-                            <span style={{ minWidth:42, fontSize:13, color:t.textSub, fontVariantNumeric:"tabular-nums" }}>{e.time ? (e.endTime ? `${e.time}–${e.endTime}` : e.time) : "—"}</span>
-                            <span style={{ width:9, height:9, borderRadius:"50%", flexShrink:0, background:catCol(e.cat, t) }} />
-                            <span style={{ flex:1, minWidth:0, fontSize:13, color:t.text }}>{e.title} {e.repeat && <span style={{ fontSize:11, color:t.textDim }}>· {repLabel(e)}</span>}</span>
-                            {e.repeat && <button type="button" onClick={() => onSkip(e.id, dayKey)} style={{ minHeight:32, padding:"0 8px", border:"none", borderRadius:10, background:"transparent", color:t.textSub, fontSize:11, cursor:"pointer" }}>{L("Passer ce jour", "Skip this day")}</button>}
-                            <button type="button" onClick={() => onDelete(e.id)} aria-label={L("Supprimer", "Delete")} style={{ ...s.delBtn, minWidth:32, minHeight:32 }}>✕</button>
-                        </div>
-                    ))}
-                </div>}
-            <form onSubmit={add} style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
-                <input value={title} onChange={e => setTitle(e.target.value)} placeholder={L("Pilates, dentiste…", "Pilates, dentist…")} aria-label={L("Événement", "Event")} style={{ ...s.input, flex:"1 1 140px", width:"auto" }} />
-                <input type="time" value={time} onChange={e => setTime(e.target.value)} aria-label={L("Heure", "Time")} style={{ ...s.input, width:104 }} />
-                <select value={cat} onChange={e => setCat(e.target.value)} aria-label={L("Catégorie", "Category")} style={s.sel}>
-                    {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-                </select>
-                <select value={repeat} onChange={e => setRepeat(e.target.value)} aria-label={L("Répétition", "Repeat")} style={s.sel}>
-                    <option value="">{L("Une fois", "Once")}</option>
-                    <option value="w">{L("Chaque semaine", "Weekly")}</option>
-                    <option value="wd">{L("En semaine", "Weekdays")}</option>
-                    <option value="d">{L("Tous les jours", "Daily")}</option>
-                </select>
-                <button type="submit" className="bg" style={s.addBtn}>{L("Ajouter", "Add")}</button>
-            </form>
-        </GlassCard>
-    );
-}
-
-// ── Year → week → small step ──────────────────────────────────────────────────
-
-export function YearGoalCard({ goals, onChange, onAddStep, s, t, delay }) {
-    const [g, setG] = useState(goals);
-    const key = JSON.stringify(goals);
-    const [seen, setSeen] = useState(key);
-    if (key !== seen) { setSeen(key); setG(goals); }
-    // from December on, the goals are already about next year
-    const now = new Date(), year = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
-    const field = (key, label, ph) => (
-        <label style={{ display:"grid", gap:4, fontSize:12, color:t.textSub }}>
-            {label}
-            <input value={g[key] || ""} onChange={e => setG({ ...g, [key]:e.target.value })} onBlur={() => { if ((g[key] || "") !== (goals[key] || "")) onChange({ [key]:g[key] }); }}
-                   placeholder={ph} style={s.input} />
-        </label>
-    );
-    const step = (g.step || g.week || "").trim();
-    return (
-        <GlassCard s={s} delay={delay} label={L(`Cap ${year}`, `${year} goal`)}>
-            <CardTitle main={L("Cap", "Goal")} accent={String(year)} t={t} />
-            <div style={{ display:"grid", gap:10 }}>
-                {field("year", L("Le grand objectif de l'année", "The big thing this year"), L("Réussir mes examens, courir un 10 km…", "Pass my exams, run a 10k…"))}
-                {field("week", L("Cette semaine", "This week"), L("Une étape pour la semaine", "One milestone for this week"))}
-                {field("step", L("Le petit pas d'aujourd'hui", "Today's small step"), L("Quelque chose de 20 minutes", "Something 20 minutes long"))}
-                <button type="button" className="bg" disabled={!step} onClick={() => onAddStep(step)} style={{ ...s.addBtn, opacity: step ? 1 : 0.5, justifySelf:"start" }}>
-                    {L("Ajouter le petit pas à ma journée", "Put the step in my day")}
-                </button>
-            </div>
         </GlassCard>
     );
 }
