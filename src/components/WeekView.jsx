@@ -41,7 +41,7 @@ export function WeekView({ data, selectedDay, todayKey, getCourseSessions, onSel
                             </button>
                             {evs.map(e => (
                                 <div key={e.id} style={{ padding:"5px 9px", borderRadius:10, fontSize:12, lineHeight:1.3, color:t.text, background:`color-mix(in srgb, ${catCol(e.cat, t)} 22%, transparent)` }}>
-                                    {e.title}<span style={{ display:"block", fontSize:11, color:t.textSub }}>{e.time || L("journée", "all day")}</span>
+                                    {e.title}<span style={{ display:"block", fontSize:11, color:t.textSub }}>{e.time ? (e.endTime ? `${e.time}–${e.endTime}` : e.time) : L("journée", "all day")}</span>
                                 </div>
                             ))}
                             {sessions.map(cs => (

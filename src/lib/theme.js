@@ -119,6 +119,35 @@ export const makeCSS = () => `
   @keyframes orbFloat { 0%,100%{transform:translate(0,0) scale(1)} 33%{transform:translate(40px,-30px) scale(1.08)} 66%{transform:translate(-30px,20px) scale(0.96)} }
   @keyframes micPulse { 0%{box-shadow:0 0 0 0 rgba(239,68,68,0.55)} 100%{box-shadow:0 0 0 12px rgba(239,68,68,0)} }
   .mic-on { animation: micPulse 1.2s ease-out infinite; }
+  /* week notebook: page turn, opening and closing */
+  @keyframes wbFlipNext { from{transform:rotateY(0)} to{transform:rotateY(-180deg)} }
+  @keyframes wbFlipPrev { from{transform:rotateY(0)} to{transform:rotateY(180deg)} }
+  @keyframes wbShade { 0%{background:linear-gradient(90deg,rgba(60,20,35,0),rgba(60,20,35,0))} 50%{background:linear-gradient(90deg,rgba(60,20,35,0.28),rgba(60,20,35,0.05))} 100%{background:linear-gradient(90deg,rgba(60,20,35,0.35),rgba(60,20,35,0.1))} }
+  @keyframes wbCoverOpen { from{transform:rotateY(0)} to{transform:rotateY(-180deg)} }
+  @keyframes wbCoverClose { from{transform:rotateY(-180deg)} to{transform:rotateY(0)} }
+  @keyframes wbSlideOpen { from{transform:translateX(-25%)} to{transform:none} }
+  @keyframes wbSlideClose { from{transform:none} to{transform:translateX(-25%)} }
+  @keyframes wbRevealL { 0%,97%{opacity:0} 100%{opacity:1} }
+  @keyframes wbHideL { 0%{opacity:1} 2%,100%{opacity:0} }
+  @keyframes wbLateIn { 0%,55%{opacity:0} 100%{opacity:1} }
+  @keyframes wbLateOut { 0%{opacity:1} 45%,100%{opacity:0} }
+  @keyframes wbCoverIn { from{opacity:0;transform:translateX(-25%) translateY(14px) scale(0.97)} to{opacity:1;transform:translateX(-25%)} }
+  .wb-flip-next { animation: wbFlipNext .72s cubic-bezier(.45,.05,.3,1) forwards; }
+  .wb-flip-prev { animation: wbFlipPrev .72s cubic-bezier(.45,.05,.3,1) forwards; }
+  .wb-flip-next .wb-shade, .wb-flip-prev .wb-shade { animation: wbShade .72s ease-in forwards; }
+  .wb-cover-open { animation: wbCoverOpen .95s cubic-bezier(.5,.05,.25,1) forwards; }
+  .wb-cover-close { animation: wbCoverClose .95s cubic-bezier(.5,.05,.25,1) forwards; }
+  .wb-spread-cover { transform:translateX(-25%); animation: wbCoverIn .45s ease-out both; }
+  .wb-spread-opening { animation: wbSlideOpen .95s cubic-bezier(.5,.05,.25,1) both; }
+  .wb-spread-closing { animation: wbSlideClose .95s cubic-bezier(.5,.05,.25,1) forwards; }
+  .wb-left-cover { opacity:0; }
+  .wb-left-opening { animation: wbRevealL .95s linear both; }
+  .wb-left-closing { animation: wbHideL .95s linear forwards; }
+  .wb-frame-cover, .wb-late-cover { opacity:0; }
+  .wb-frame-opening, .wb-late-opening { animation: wbLateIn .95s ease-out both; }
+  .wb-frame-closing, .wb-late-closing { animation: wbLateOut .95s ease-in forwards; }
+  .wb-scroll { scrollbar-width:thin; scrollbar-color:rgba(80,30,50,0.18) transparent; }
+  @media (prefers-reduced-motion: reduce) { .wb-flip-next,.wb-flip-prev,.wb-cover-open,.wb-cover-close,[class*="wb-spread-"],[class*="wb-left-"],[class*="wb-frame-"],[class*="wb-late-"] { animation:none; } }
   @media (prefers-reduced-motion: reduce) { .mic-on { animation: none; } }
   @keyframes themeFlip { 0%{transform:rotate(0) scale(1)} 50%{transform:rotate(180deg) scale(0.8)} 100%{transform:rotate(360deg) scale(1)} }
   @keyframes slideUp { from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }

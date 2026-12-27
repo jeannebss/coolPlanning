@@ -226,7 +226,7 @@ export function AgendaCard({ events, sessions = [], dayKey, onAdd, onSkip, onDel
                 : <div style={{ display:"grid", gap:6, marginBottom:10 }}>
                     {list.map(e => (
                         <div key={e.id} className="fu" style={{ display:"flex", alignItems:"center", gap:10, padding:"6px 6px 6px 12px", borderRadius:14, background:t.inp }}>
-                            <span style={{ minWidth:42, fontSize:13, color:t.textSub, fontVariantNumeric:"tabular-nums" }}>{e.time || "—"}</span>
+                            <span style={{ minWidth:42, fontSize:13, color:t.textSub, fontVariantNumeric:"tabular-nums" }}>{e.time ? (e.endTime ? `${e.time}–${e.endTime}` : e.time) : "—"}</span>
                             <span style={{ width:9, height:9, borderRadius:"50%", flexShrink:0, background:catCol(e.cat, t) }} />
                             <span style={{ flex:1, minWidth:0, fontSize:13, color:t.text }}>{e.title} {e.repeat && <span style={{ fontSize:11, color:t.textDim }}>· {repLabel(e)}</span>}</span>
                             {e.repeat && <button type="button" onClick={() => onSkip(e.id, dayKey)} style={{ minHeight:32, padding:"0 8px", border:"none", borderRadius:10, background:"transparent", color:t.textSub, fontSize:11, cursor:"pointer" }}>{L("Passer ce jour", "Skip this day")}</button>}
