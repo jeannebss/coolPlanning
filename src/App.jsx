@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { AnalyticsView } from "./components/AnalyticsView.jsx";
 import { BudgetView } from "./components/BudgetView.jsx";
 import { CategoriesModal } from "./components/CategoriesModal.jsx";
@@ -18,6 +18,8 @@ import { RecipesView } from "./components/RecipesView.jsx";
 import { SearchOverlay } from "./components/SearchOverlay.jsx";
 import { TodoView } from "./components/TodoView.jsx";
 import { WeekView } from "./components/WeekView.jsx";
+// The travel page carries the world map: loaded only when opened.
+const TravelView = lazy(() => import("./components/TravelView.jsx").then(m => ({ default: m.TravelView })));
 import { WATER_GOAL, addDaysKey, dayPoints, dayShines } from "./lib/agenda.js";
 import { describeAction, parseQuickAdd } from "./lib/quickadd.js";
 import { BUDGET_CATS_DATA, CATEGORIES, DEFAULT_BUDGET_CATS, DEFAULT_TASK_CATS, PRIORITIES, applyBudgetCategories, applyTaskCategories, catLabelOf, defaultCatId } from "./lib/categories.js";
@@ -703,7 +705,7 @@ const hasDoingTask = useMemo(
     const now      = new Date();
     const monthLabel = MONTHS_FR[now.getMonth()]+" "+now.getFullYear();
 
-    const tabs = [["home","🏠",L("Accueil","Home")],["day","🗓️",L("Semaine","Week")],["month","📆",tr("tab_month")],["habits","🔄",tr("tab_habits")],["todo","📌","To-Do"],["history","📊",tr("tab_history")],["analytics","📈",tr("tab_analytics")],["recipes","🍽️",tr("tab_recipes")],["movies","🎬",tr("tab_movies")],["cours","🎓",tr("tab_courses")],["projets","📁",tr("tab_projects")],["budget","💰",tr("tab_budget")]];
+    const tabs = [["home","🏠",L("Accueil","Home")],["day","🗓️",L("Semaine","Week")],["month","📆",tr("tab_month")],["habits","🔄",tr("tab_habits")],["todo","📌","To-Do"],["history","📊",tr("tab_history")],["analytics","📈",tr("tab_analytics")],["recipes","🍽️",tr("tab_recipes")],["movies","🎬",tr("tab_movies")],["travel","✈️",L("Voyages","Travel")],["cours","🎓",tr("tab_courses")],["projets","📁",tr("tab_projects")],["budget","💰",tr("tab_budget")]];
 
     // ── Export / Import ──
     const exportData = () => {
@@ -740,8 +742,8 @@ const hasDoingTask = useMemo(
     };
 
     const H = (t.skin==="bordeaux"||t.skin==="rose") ? new Proxy({}, { get:()=>`rgb(${t.accHi})` }) : t.isDark
-        ? { day:"#60a5fa", week:"#c4b5fd", month:"#f472b6", habits:"#34d399", todo:"#a78bfa", history:"#f97316", analytics:"#38bdf8", hist2:"#f97316", cours:"#4ade80", projets:"#60a5fa", budget:"#34d399", movies:"#fb7185" }
-        : { day:"#1d4ed8", week:"#5b21b6", month:"#9d174d", habits:"#047857", todo:"#6d28d9", history:"#c2410c", analytics:"#0369a1", recipes:"#b45309", hist2:"#c2410c", cours:"#047857", projets:"#1d4ed8", budget:"#059669", movies:"#be123c" };
+        ? { day:"#60a5fa", week:"#c4b5fd", month:"#f472b6", habits:"#34d399", todo:"#a78bfa", history:"#f97316", analytics:"#38bdf8", hist2:"#f97316", cours:"#4ade80", projets:"#60a5fa", budget:"#34d399", movies:"#fb7185", travel:"#f0abfc" }
+        : { day:"#1d4ed8", week:"#5b21b6", month:"#9d174d", habits:"#047857", todo:"#6d28d9", history:"#c2410c", analytics:"#0369a1", recipes:"#b45309", hist2:"#c2410c", cours:"#047857", projets:"#1d4ed8", budget:"#059669", movies:"#be123c", travel:"#9d174d" };
     const headerTitle = () => {
         if (tab==="home")      return <span style={{ color:H.day }}>{L("Accueil","Home")}</span>;
         if (tab==="day")       { const sd = localDate(selectedDay); return <span style={{ color:H.day }}>{L("Semaine","Week")} · {DAYS_FR[(sd.getDay()+6)%7]} {sd.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"long"})}</span>; }
@@ -754,6 +756,7 @@ const hasDoingTask = useMemo(
         if (tab==="movies")    return <span style={{ color:H.movies }}>{tr("hdr_movies")} — {getMovies().filter(m=>!m.done).length} {tr("to_watch_lbl").toLowerCase()}</span>;
         if (tab==="cours")     return <span style={{ color:H.cours }}>{tr("hdr_courses")} — {getCourses().length} {getCourses().length!==1?tr("subject_pl"):tr("subject_sg")}</span>;
         if (tab==="projets")   return <span style={{ color:H.projets }}>{tr("hdr_projects")} — {getProjects().filter(p=>!p.archived).length} {tr("active_sg")}</span>;
+        if (tab==="travel")    return <span style={{ color:H.travel }}>✈️ {L("Voyages","Travel")}</span>;
         if (tab==="budget")    return <span style={{ color:H.budget }}>💰 {tr("hdr_budget")}</span>;
     };
 
@@ -934,6 +937,7 @@ const hasDoingTask = useMemo(
                         {tab==="history"   && <HistoryView data={data} onDeletePomodoro={deletePomodoro} onJournalChange={(dk,tx)=>setDayJournal(dk,tx)} onRemoveAlive={id=>persist({ ...data, alive:(data.alive||[]).filter(m=>m.id!==id) })} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} s={s} t={t} />}
                         {tab==="analytics" && <AnalyticsView data={data} weekKey={weekKey} monthKey={monthKey} dailyHabitsCount={getDailyHabitsList().length} journal={data.journal||{}} weekReviews={data.weekReviews||{}} pomodoro={data.pomodoro||{}} settings={getSettings()} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} t={t} s={s} />}
                         {tab==="recipes"   && <RecipesView recipes={getRecipes()} meals={data.meals||{}} shopping={data.shopping||{}} onAdd={addRecipe} onUpdate={updateRecipe} onDelete={deleteRecipe} onAddMeal={addMeal} onRemoveMeal={removeMeal} onUpdateShopping={patch=>persist({ ...data, shopping:{ ...(data.shopping||{}), ...patch } })} s={s} t={t} />}
+                        {tab==="travel"    && <Suspense fallback={null}><TravelView travel={data.travel||{}} onChange={patch=>persist({ ...data, travel:{ ...(data.travel||{}), ...patch } })} s={s} t={t} /></Suspense>}
                         {tab==="movies"    && <MoviesView movies={getMovies()} onAdd={addMovie} onRemove={removeMovie} onSetStatus={setMovieStatus} onReorder={reorderMovies} onUpdate={updateMovie} s={s} t={t} />}
                         {tab==="cours"     && <CoursesView courses={getCourses()} courseProgress={data.courseProgress||{}} exams={getExams()} onAddCourse={addCourse} onUpdateCourse={updateCourse} onDeleteCourse={deleteCourse} onToggleSession={toggleCourseSession} onAddExam={addExam} onPlanRevisions={planExamRevisions} onUpdateExam={updateExam} onDeleteExam={deleteExam} data={data}
                             semesters={getSemesters()} sem={{ current:currentSemester, onEnd:endSemester, onUpdateCurrent:updateCurrentSemester, onUpdateArchivedCourse:updateArchivedCourse, onDelete:deleteSemester, onUpdate:updateSemester }} s={s} t={t} />}
