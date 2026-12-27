@@ -92,7 +92,7 @@ export function PresetPanel({ habits, habitsDone, habitsData, dayKey, onToggle, 
                     ? <EmptyState t={t} padding={24} fontSize={12}>{tr("habits_empty_daily")}</EmptyState>
                     : habits.map(h => {
                         const isDone = habitsDone.includes(h.id);
-                        const streak = dayKey ? computeDayStreak(h.id, habitsData, dayKey) : 0;
+                        const streak = dayKey ? computeDayStreak(h.id, habitsData, dayKey, h) : 0;
                         return (
                             <div key={h.id} className="hr fu" onClick={()=>onToggle(h.id)}
                                  style={{ display:"flex", alignItems:"center", gap:10, padding:"9px 11px", borderRadius:10, marginBottom:4, cursor:"pointer",

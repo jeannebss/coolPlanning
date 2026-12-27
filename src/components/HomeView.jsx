@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AgendaCard, CardTitle, DayHero, GlassCard, SleepCard, StarsCard, WaterCard, YearGoalCard } from "./DayExtras.jsx";
+import { AliveCard, RemindersCard } from "./SoulCards.jsx";
 import { catCol } from "../lib/categories.js";
 import { L } from "../lib/i18n.js";
 
@@ -103,7 +104,12 @@ export function HomeView({ h, s, t }) {
                 <SleepCard sleep={h.sleep} onChange={h.onSleep} s={s} t={t} delay={340} />
                 <HabitsCard habits={h.habits} done={h.habitsDone} onToggle={h.onToggleHabit} onManage={h.onManageHabits} s={s} t={t} delay={380} />
             </div>
-            {/* 3. the longer view */}
+            {/* 3. the softer side: reminders, theme of the month, alive moments */}
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, marginBottom:16, alignItems:"start" }}>
+                <RemindersCard reminders={h.reminders} themes={h.monthThemes} onReminders={h.onReminders} onTheme={h.onMonthTheme} s={s} t={t} delay={400} />
+                <AliveCard moments={h.alive} dayKey={h.dayKey} onAdd={h.onAddAlive} onOpenAll={h.onOpenAlive} s={s} t={t} delay={410} />
+            </div>
+            {/* 4. the longer view */}
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, alignItems:"start" }}>
                 <StarsCard data={h.data} dayKey={h.dayKey} todayKey={h.dayKey} onPickDay={h.onPickDay} s={s} t={t} delay={420} />
                 <YearGoalCard goals={h.yearGoals} onChange={h.onYearGoals} onAddStep={h.onAddStep} s={s} t={t} delay={460} />

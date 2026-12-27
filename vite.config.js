@@ -6,6 +6,7 @@ import path from 'path'
 const DATA_FILE = path.resolve('./coolplanning-data.json')
 const BACKUP_DIR = path.resolve('./backups')
 const MAX_BACKUPS = 30
+const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' }
 
 // Before the first save of each day, copy the current data file to backups/ (one per day,
 // the 30 most recent are kept) so that a bad save can always be rolled back.
@@ -66,4 +67,10 @@ function localFilePlugin() {
 
 export default defineConfig({
   plugins: [react(), localFilePlugin()],
+  // transformers.js (offline dictation) must not be pre-bundled: it loads its own WebAssembly
+  optimizeDeps: { exclude: ['@huggingface/transformers'] },
+  worker: { format: 'es' },
+  // Cross-origin isolation lets the offline dictation use several CPU cores.
+  server: { headers: ISOLATION },
+  preview: { headers: ISOLATION },
 })

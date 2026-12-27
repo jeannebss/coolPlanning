@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AliveList } from "./SoulCards.jsx";
 import { EmptyState, SectionHeader } from "./common.jsx";
 import { CAT_ICONS } from "../lib/categories.js";
 import { DAYS_FR, MONTHS_FR } from "../lib/constants.js";
@@ -175,9 +176,9 @@ function JournalHistoryEntry({ dk, tx, isOpen, onToggle, onSave, t, s }) {
     );
 }
 
-export function HistoryView({ data, onDeletePomodoro, onJournalChange, onDeleteGoal, s, t }) {
+export function HistoryView({ data, onDeletePomodoro, onJournalChange, onRemoveAlive, onDeleteGoal, s, t }) {
     const [query, setQuery] = useState("");
-    const [openSections, setOpenSections] = useState({ journal: true, days: false, pomo: false });
+    const [openSections, setOpenSections] = useState({ alive: true, journal: true, days: false, pomo: false });
     const [openItems, setOpenItems] = useState({});
 
     const q = query.trim().toLowerCase();
@@ -219,6 +220,12 @@ export function HistoryView({ data, onDeletePomodoro, onJournalChange, onDeleteG
                 {query && (
                     <button onClick={() => setQuery("")} style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:t.textDim, fontSize:14 }}>✕</button>
                 )}
+            </div>
+
+            {/* Things that made me feel alive */}
+            <div className="gc" style={s.card}>
+                <SectionHeader label={_LANG==="fr" ? "✦ Ce qui m'a fait me sentir vivante" : "✦ Things that made me feel alive"} count={String((data.alive||[]).length)} open={openSections.alive} onToggle={() => toggleSection("alive")} t={t} />
+                {openSections.alive && <div style={{ padding:"10px 14px" }}><AliveList moments={data.alive||[]} query={q} onRemove={onRemoveAlive} t={t} /></div>}
             </div>
 
             {/* Journal section */}

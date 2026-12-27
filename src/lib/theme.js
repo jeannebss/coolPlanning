@@ -117,6 +117,9 @@ export const makeCSS = () => `
   @keyframes checkIn { 0%{transform:scale(0) rotate(-15deg);opacity:0} 60%{transform:scale(1.3) rotate(5deg)} 100%{transform:scale(1) rotate(0);opacity:1} }
   @keyframes flamePulse { 0%,100%{transform:rotate(-4deg) scale(1);filter:brightness(1)} 50%{transform:rotate(4deg) scale(1.2);filter:brightness(1.3)} }
   @keyframes orbFloat { 0%,100%{transform:translate(0,0) scale(1)} 33%{transform:translate(40px,-30px) scale(1.08)} 66%{transform:translate(-30px,20px) scale(0.96)} }
+  @keyframes micPulse { 0%{box-shadow:0 0 0 0 rgba(239,68,68,0.55)} 100%{box-shadow:0 0 0 12px rgba(239,68,68,0)} }
+  .mic-on { animation: micPulse 1.2s ease-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .mic-on { animation: none; } }
   @keyframes themeFlip { 0%{transform:rotate(0) scale(1)} 50%{transform:rotate(180deg) scale(0.8)} 100%{transform:rotate(360deg) scale(1)} }
   @keyframes slideUp { from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }
   @keyframes toastIn { from{transform:translateX(-50%) translateY(16px) scale(.97);opacity:0} to{transform:translateX(-50%) translateY(0) scale(1);opacity:1} }

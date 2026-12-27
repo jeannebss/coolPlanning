@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GoalItem } from "./GoalItem.jsx";
+import { MicButton } from "./SoulCards.jsx";
+import { appendSpoken } from "../lib/dictation.js";
 import { TimelineView } from "./TimelineView.jsx";
 import { CatProgressBars, GoalFilters, PresetPanel } from "./common.jsx";
 import { CATEGORIES, CAT_ICONS, PRIORITIES, defaultCatId } from "../lib/categories.js";
@@ -382,6 +384,7 @@ export function DayView({ goals, dayKey, onAdd, onToggle, onRemove, onUpdate, on
                             })}
                         </div>
                         {journalDraft && <span style={{ fontSize:10, color:"#34d399" }}>{tr("journal_saved")}</span>}
+                        <MicButton onText={c => setJournalDraft(v => appendSpoken(v, c))} t={t} size={32} />
                     </div>
                 </div>
                 <div style={{ padding:"14px 16px" }}>

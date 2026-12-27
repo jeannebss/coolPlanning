@@ -1,0 +1,1 @@
+{ "id": "onnx-community/whisper-small", "dtype": "q8", "suffix": "_quantized" }

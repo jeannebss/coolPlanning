@@ -60,9 +60,20 @@ export function computeWeekStreak(habitId, hData, curWk) {
     while ((hData?.weeks?.[dateToKey(d)]?.done||[]).includes(habitId)) { s++; d.setDate(d.getDate()-7); }
     return s;
 }
-export function computeDayStreak(habitId, hData, from) {
-    let s = 0; let d = localDate(from);
-    while ((hData?.days?.[dateToKey(d)]?.done||[]).includes(habitId)) { s++; d.setDate(d.getDate()-1); }
+// A daily habit can be limited to some weekdays: habit.days = [0..6], 0 = Monday.
+// No days (or all seven) means every day.
+export function habitOnDay(habit, dk) {
+    return !habit?.days?.length || habit.days.includes((localDate(dk).getDay() + 6) % 7);
+}
+// Days the habit isn't planned for are skipped, so they don't break the streak.
+export function computeDayStreak(habitId, hData, from, habit) {
+    let s = 0; const d = localDate(from);
+    for (let n = 0; n < 1000; n++, d.setDate(d.getDate()-1)) {
+        const dk = dateToKey(d);
+        if (habit && !habitOnDay(habit, dk)) continue;
+        if (!(hData?.days?.[dk]?.done||[]).includes(habitId)) break;
+        s++;
+    }
     return s;
 }
 export function playDone(soundOn) {
