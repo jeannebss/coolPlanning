@@ -9,6 +9,7 @@ import { CardTitle, GlassCard } from "./DayExtras.jsx";
 import { L, _LANG } from "../lib/i18n.js";
 import { FONT_HEAD } from "../lib/theme.js";
 import { getTodayKey, localDate, uid } from "../lib/utils.js";
+import { loadCities, nearestCity, searchCities } from "../lib/cities.js";
 
 // ── Travel: next trip, a 3D globe, where I'm going and where I've been ────────
 // Everything is local: the world map ships with the app (world-atlas), no map service.
@@ -53,8 +54,12 @@ function TripPicture({ trip, children, style }) {
 
 // ── 3D globe on a canvas: drag to turn it, slow spin otherwise ────────────────
 
-function Globe({ been, planned, home, dest, paused, t }) {
+function Globe({ been, planned, home, dest, destPt, points, paused, onPick, t }) {
     const ref = useRef(null);
+    const projRef = useRef(null);
+    const selRef = useRef(null);            // the pin whose name is shown (after a click on it)
+    const pointsRef = useRef(points);
+    useEffect(() => { pointsRef.current = points; }, [points]);
     const rot = useRef(null);
     const drag = useRef(null);
     const pausedRef = useRef(paused);
@@ -64,7 +69,7 @@ function Globe({ been, planned, home, dest, paused, t }) {
         const canvas = ref.current;
         const ctx = canvas.getContext("2d");
         const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const a = home && CENTROIDS[home], b = dest && CENTROIDS[dest];
+        const a = home && CENTROIDS[home], b = destPt || (dest && CENTROIDS[dest]);
         const route = a && b ? geoInterpolate(a, b) : null;
         // start centred on the route (or on home)
         const center = route ? route(0.5) : a || [8, 30];
@@ -75,6 +80,8 @@ function Globe({ been, planned, home, dest, paused, t }) {
         const ocean = t.isDark ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.85)";
         const border = t.isDark ? "rgba(255,255,255,0.10)" : `rgba(${t.accDeep},0.16)`;
         const beenSet = new Set(been), plannedSet = new Set(planned);
+        // pins: a deep bordeaux, like the page background (darker than the visited countries so they stand out)
+        const pin = `rgb(${t.accDeep.split(",").map(v => Math.round(v * 0.5)).join(",")})`;
         let raf = 0, t0 = performance.now(), size = 0;
 
         const resize = () => {
@@ -85,10 +92,11 @@ function Globe({ been, planned, home, dest, paused, t }) {
         const ro = new ResizeObserver(resize); ro.observe(canvas);
 
         const draw = now => {
-            if (!pausedRef.current && !drag.current && !reduce) rot.current[0] += 0.06;
+            if (!pausedRef.current && !drag.current && !selRef.current && !reduce) rot.current[0] += 0.06;
             const r = size / 2 - 4;
             const proj = geoOrthographic().scale(r).translate([size / 2, size / 2]).clipAngle(90).rotate(rot.current);
             const path = geoPath(proj, ctx);
+            projRef.current = { proj, r, size };
             ctx.clearRect(0, 0, size, size);
             // sea + soft shading
             const g = ctx.createRadialGradient(size * 0.38, size * 0.32, r * 0.1, size / 2, size / 2, r);
@@ -119,28 +127,90 @@ function Globe({ been, planned, home, dest, paused, t }) {
                     ctx.fillText("✈", 0, 0); ctx.restore();
                 }
             } else if (a) dot(proj, ctx, a, deep);
+
+            // my cities: a dot each; the name only for the pin that was clicked
+            const sel = selRef.current;
+            ctx.font = `600 11px ${"'DM Sans Variable',system-ui,sans-serif"}`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+            for (const pt of points) {
+                const ll = [pt.lon, pt.lat];
+                if (!visible(proj, ll)) continue;
+                if (pt.status === "dream") {
+                    const [x, y] = proj(ll);
+                    ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 2 * Math.PI); ctx.lineWidth = 1.2; ctx.strokeStyle = GOLD; ctx.stroke();
+                } else if (pt.status === "new") {
+                    const [x, y] = proj(ll), k = reduce ? 0 : (now % 1200) / 1200;
+                    ctx.beginPath(); ctx.arc(x, y, 5 + k * 9, 0, 2 * Math.PI); ctx.lineWidth = 2; ctx.strokeStyle = `rgba(201,160,80,${1 - k})`; ctx.stroke();
+                    dot(proj, ctx, ll, GOLD, 4.5);
+                } else {
+                    // a little bordeaux (or gold) dot in a soft glowing halo that gently breathes
+                    const [x, y] = proj(ll), i = points.indexOf(pt);
+                    const glow = pt.status === "planned" ? "224,192,122" : t.accHi;
+                    const hr = 7 + (reduce ? 0 : Math.sin(now / 1400 + i * 1.7) * 1.2);
+                    const g = ctx.createRadialGradient(x, y, 1.5, x, y, hr);
+                    g.addColorStop(0, `rgba(${glow},0.38)`); g.addColorStop(0.5, `rgba(${glow},0.12)`); g.addColorStop(1, `rgba(${glow},0)`);
+                    ctx.beginPath(); ctx.arc(x, y, hr, 0, 2 * Math.PI); ctx.fillStyle = g; ctx.fill();
+                    ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 2 * Math.PI); ctx.fillStyle = pt.status === "planned" ? GOLD : pin; ctx.fill();
+                    ctx.lineWidth = 0.6; ctx.strokeStyle = "rgba(255,244,248,0.55)"; ctx.stroke();
+                }
+                if (pt.status === "new" || !sel || sel.name !== pt.name || sel.lat !== pt.lat || sel.lon !== pt.lon) continue;
+                // a little label bubble above the pin
+                const [x, y] = proj(ll);
+                ctx.font = `600 12px ${"'DM Sans Variable',system-ui,sans-serif"}`;
+                const w = ctx.measureText(pt.name).width + 16, h = 24, bx = Math.min(size - w - 4, Math.max(4, x - w / 2)), by = y - h - 10;
+                ctx.beginPath(); ctx.roundRect(bx, by, w, h, 8); ctx.fillStyle = t.isDark ? "rgba(30,8,18,0.92)" : "rgba(255,255,255,0.96)"; ctx.fill();
+                ctx.lineWidth = 1; ctx.strokeStyle = pt.status === "been" ? pin : GOLD; ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x - 5, by + h); ctx.lineTo(x + 5, by + h); ctx.lineTo(x, by + h + 6); ctx.closePath(); ctx.fillStyle = t.isDark ? "rgba(30,8,18,0.92)" : "rgba(255,255,255,0.96)"; ctx.fill();
+                ctx.textAlign = "center"; ctx.fillStyle = t.isDark ? "#fbe9ef" : "#3a1b28"; ctx.fillText(pt.name, bx + w / 2, by + h / 2 + 0.5); ctx.textAlign = "left";
+            }
             raf = requestAnimationFrame(draw);
         };
         raf = requestAnimationFrame(draw);
         return () => { cancelAnimationFrame(raf); ro.disconnect(); };
-    }, [been, planned, home, dest, t]);
+    }, [been, planned, home, dest, destPt, points, t]);
 
-    const onDown = e => { drag.current = { x:e.clientX, y:e.clientY, r:[...rot.current] }; e.currentTarget.setPointerCapture(e.pointerId); };
+    const onDown = e => { drag.current = { x:e.clientX, y:e.clientY, r:[...rot.current], moved:false }; e.currentTarget.setPointerCapture(e.pointerId); };
+    // the pin under the mouse, if any (within ~10 px of a visible pin)
+    const pinAt = e => {
+        if (!projRef.current) return null;
+        const { proj, size } = projRef.current, box = e.currentTarget.getBoundingClientRect();
+        const x = (e.clientX - box.left) * size / box.width, y = (e.clientY - box.top) * size / box.height;
+        let best = null, bestD = 10;
+        for (const pt of pointsRef.current) {
+            if (pt.status === "new" || !visible(proj, [pt.lon, pt.lat])) continue;
+            const [px, py] = proj([pt.lon, pt.lat]), dd = Math.hypot(px - x, py - y);
+            if (dd < bestD) { bestD = dd; best = pt; }
+        }
+        return best;
+    };
     const onMove = e => {
-        if (!drag.current) return;
+        if (!drag.current) { if (!onPick) e.currentTarget.style.cursor = pinAt(e) ? "pointer" : "grab"; return; }
         const d = drag.current;
+        if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 4) d.moved = true;
+        if (onPick && !d.moved) return;
         rot.current = [d.r[0] + (e.clientX - d.x) * 0.35, Math.max(-70, Math.min(70, d.r[1] - (e.clientY - d.y) * 0.35))];
     };
-    const onUp = () => { drag.current = null; };
+    const onUp = e => {
+        const d = drag.current; drag.current = null;
+        // a click (no drag) on a pin shows its name; a click elsewhere hides it
+        if (d && !d.moved && !onPick && e.type === "pointerup") { selRef.current = pinAt(e); return; }
+        // a click (no drag) while placing a point: turn the screen position into a place on Earth
+        if (!d || d.moved || !onPick || !projRef.current || e.type !== "pointerup") return;
+        const { proj, r, size } = projRef.current;
+        const box = e.currentTarget.getBoundingClientRect();
+        const x = (e.clientX - box.left) * size / box.width, y = (e.clientY - box.top) * size / box.height;
+        if (Math.hypot(x - size / 2, y - size / 2) > r) return;
+        const ll = proj.invert([x, y]);
+        if (ll) onPick(ll);
+    };
     return <canvas ref={ref} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
                    role="img" aria-label={L("Globe des pays visités et prévus", "Globe of visited and planned countries")}
-                   style={{ width:"100%", maxWidth:420, aspectRatio:"1", display:"block", margin:"0 auto", cursor:"grab", touchAction:"none" }} />;
+                   style={{ width:"100%", maxWidth:420, aspectRatio:"1", display:"block", margin:"0 auto", cursor: onPick ? "crosshair" : "grab", touchAction:"none" }} />;
 }
 const visible = (proj, p) => geoDistance(p, [-proj.rotate()[0], -proj.rotate()[1]]) < Math.PI / 2;
-function dot(proj, ctx, p, col) {
+function dot(proj, ctx, p, col, rad = 5) {
     if (!visible(proj, p)) return;
     const [x, y] = proj(p);
-    ctx.beginPath(); ctx.arc(x, y, 5, 0, 2 * Math.PI); ctx.fillStyle = col; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, 2 * Math.PI); ctx.fillStyle = col; ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
 }
 
@@ -245,6 +315,44 @@ async function shrinkPhoto(file) {
     return c.toDataURL("image/jpeg", 0.72);
 }
 
+// A text field that suggests real cities as you type (offline list). Typing
+// freely still works: onText gets the raw text, onPick a chosen city.
+function CitySearch({ value, onText, onPick, placeholder, style, s, t, autoFocus }) {
+    const [list, setList] = useState(null);
+    const [open, setOpen] = useState(false);
+    const [hi, setHi] = useState(0);
+    const res = useMemo(() => open ? searchCities(list, value) : [], [list, value, open]);
+    const pick = c => { onPick(c); setOpen(false); };
+    return (
+        <div style={{ position:"relative", ...style }}>
+            <input value={value} autoFocus={autoFocus} placeholder={placeholder} aria-label={placeholder} style={{ ...s.input, width:"100%", boxSizing:"border-box" }}
+                   onFocus={() => { loadCities().then(setList); setOpen(true); }}
+                   onBlur={() => setTimeout(() => setOpen(false), 150)}
+                   onChange={e => { onText(e.target.value); setOpen(true); setHi(0); }}
+                   onKeyDown={e => {
+                       // Enter picks the best match even if the list was closed
+                       if (e.key === "Enter" && !res.length) { const first = searchCities(list, value, 1)[0]; if (first) { e.preventDefault(); pick(first); } return; }
+                       if (!res.length) return;
+                       if (e.key === "ArrowDown") { e.preventDefault(); setHi(h => (h + 1) % res.length); }
+                       else if (e.key === "ArrowUp") { e.preventDefault(); setHi(h => (h - 1 + res.length) % res.length); }
+                       else if (e.key === "Enter") { e.preventDefault(); pick(res[hi] || res[0]); }
+                       else if (e.key === "Escape") setOpen(false);
+                   }} />
+            {res.length > 0 && (
+                <div role="listbox" style={{ position:"absolute", top:"calc(100% + 4px)", left:0, right:0, zIndex:20, background:t.isDark ? "#2a1420" : "#fff", border:`1px solid ${t.inpBdr}`, borderRadius:14, boxShadow:"0 18px 40px -18px rgba(0,0,0,0.5)", overflow:"hidden" }}>
+                    {res.map((c, i) => (
+                        <div key={`${c.official}-${c.lat}`} role="option" aria-selected={i === hi} onMouseDown={e => { e.preventDefault(); pick(c); }} onMouseEnter={() => setHi(i)}
+                             style={{ padding:"9px 14px", cursor:"pointer", display:"flex", justifyContent:"space-between", gap:10, fontSize:13, color:t.text, background: i === hi ? `rgba(${t.accMid},0.16)` : "transparent" }}>
+                            <span>📍 {c.name}{c.name !== c.official && <span style={{ color:t.textDim }}> · {c.official}</span>}</span>
+                            <span style={{ color:t.textSub, whiteSpace:"nowrap" }}>{countryName(c.cc)}</span>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 function TripModal({ trip, onSave, onDelete, onClose, s, t }) {
     const [f, setF] = useState(() => ({ title:"", place:"", country:"", start:"", end:"", ...trip }));
     const set = patch => setF(v => ({ ...v, ...patch }));
@@ -259,7 +367,9 @@ function TripModal({ trip, onSave, onDelete, onClose, s, t }) {
                     <button type="button" onClick={onClose} aria-label={L("Fermer", "Close")} style={{ background:"none", border:"none", color:t.textSub, cursor:"pointer", fontSize:16 }}>✕</button>
                 </div>
                 <div style={{ padding:"16px 18px", display:"grid", gap:10 }}>
-                    <input value={f.place} onChange={e => set({ place:e.target.value })} placeholder={L("Où ? Lisbonne, Positano…", "Where? Lisbon, Positano…")} style={s.input} autoFocus aria-label={L("Lieu", "Place")} />
+                    <CitySearch value={f.place} autoFocus s={s} t={t} placeholder={L("Où ? Lisbonne, Positano…", "Where? Lisbon, Positano…")}
+                                onText={place => set({ place, lat:undefined, lon:undefined })}
+                                onPick={c => set({ place:c.name, country:c.cc, lat:c.lat, lon:c.lon })} />
                     <select value={f.country} onChange={e => set({ country:e.target.value })} style={s.sel} aria-label={L("Pays", "Country")}>
                         <option value="">{L("Pays (pour le globe)", "Country (for the globe)")}</option>
                         {list.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
@@ -295,12 +405,45 @@ export function TravelView({ travel, onChange, s, t }) {
     const [bucketText, setBucketText] = useState("");
     const [bucketCountry, setBucketCountry] = useState("");
     const list = useMemo(() => COUNTRY_LIST(), []);
+    const cities = useMemo(() => travel.cities || [], [travel.cities]);
+    const [cityText, setCityText] = useState("");
+    const [cityStatus, setCityStatus] = useState("been");
+    const [picking, setPicking] = useState(false);
+    const [pending, setPending] = useState(null);   // a point clicked on the globe, waiting for a name
+    const [bucketPt, setBucketPt] = useState(null);
+    const globeRef = useRef(null);
 
     const upcoming = useMemo(() => trips.filter(tr => (tr.end || tr.start) >= today).sort((a, b) => a.start.localeCompare(b.start)), [trips, today]);
     const past = useMemo(() => trips.filter(tr => (tr.end || tr.start) < today).sort((a, b) => b.start.localeCompare(a.start)), [trips, today]);
     const next = upcoming[0];
-    const been = useMemo(() => [...new Set([...(travel.been || []), ...past.map(tr => tr.country).filter(Boolean)])], [travel.been, past]);
-    const planned = useMemo(() => [...new Set(upcoming.map(tr => tr.country).filter(c => c && !been.includes(c)))], [upcoming, been]);
+    const been = useMemo(() => [...new Set([...(travel.been || []), ...past.map(tr => tr.country), ...cities.filter(c => c.status === "been").map(c => c.cc)].filter(Boolean))], [travel.been, past, cities]);
+    const planned = useMemo(() => [...new Set([...upcoming.map(tr => tr.country), ...cities.filter(c => c.status === "planned").map(c => c.cc)].filter(c => c && !been.includes(c)))], [upcoming, been, cities]);
+    // every point on the globe: my cities, trip places and bucket-list places that have coordinates
+    const points = useMemo(() => {
+        const out = [], seen = new Set();
+        const add = (name, lat, lon, status) => {
+            const key = `${name}|${Math.round(lat * 10)}|${Math.round(lon * 10)}`;
+            if (lat == null || seen.has(key)) return;
+            seen.add(key); out.push({ name, lat, lon, status });
+        };
+        cities.forEach(c => add(c.name, c.lat, c.lon, c.status));
+        past.forEach(tr => add(tr.place, tr.lat, tr.lon, "been"));
+        upcoming.forEach(tr => add(tr.place, tr.lat, tr.lon, "planned"));
+        (travel.bucket || []).forEach(b => add(b.place, b.lat, b.lon, "dream"));
+        if (pending) out.push({ name:pending.name || "?", lat:pending.lat, lon:pending.lon, status:"new" });
+        return out;
+    }, [cities, past, upcoming, travel.bucket, pending]);
+    const addCity = c => {
+        if (cities.some(x => x.name === c.name && Math.abs(x.lat - c.lat) < 0.05)) return;
+        onChange({ cities:[...cities, { id:uid(), name:c.name, cc:c.cc, lat:c.lat, lon:c.lon, status:c.status || cityStatus }] });
+    };
+    const startPicking = () => { setPending(null); setPicking(true); globeRef.current?.scrollIntoView({ behavior:"smooth", block:"center" }); };
+    const onGlobePick = async ([lon, lat]) => {
+        const near = nearestCity(await loadCities(), lon, lat);
+        // close to a known city → suggest its name; otherwise a free name for this exact spot
+        setPending(near && near.km < 40 ? { ...near, status:cityStatus } : { name:"", cc: near?.cc || "", lat, lon, status:cityStatus });
+        setPicking(false);
+    };
 
     const saveTrip = f => {
         const { fromBucket, ...rest } = f;
@@ -340,11 +483,24 @@ export function TravelView({ travel, onChange, s, t }) {
                             <p style={{ color:t.textSub, fontSize:14, margin:"8px 0 14px" }}>{L("Aucun voyage prévu. Où est-ce que tu rêves d'aller ?", "No trip planned. Where do you dream of going?")}</p>
                             {pill(L("Planifier un voyage", "Plan a trip"), () => setModal({}), true)}</div>
                     </div>}
-                <div style={{ ...card, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:14 }}>
-                    <Globe been={been} planned={planned} home={home} dest={next?.country} paused={paused} t={t} />
+                <div ref={globeRef} style={{ ...card, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:14 }}>
+                    {picking && <div style={{ fontSize:13, fontWeight:600, color:`rgb(${t.accDeep})` }}>📍 {L("Clique sur le globe pour placer ton point", "Click the globe to drop your pin")} · <button type="button" onClick={() => setPicking(false)} style={{ border:"none", background:"none", color:t.textSub, textDecoration:"underline", cursor:"pointer", fontSize:13 }}>{L("annuler", "cancel")}</button></div>}
+                    <Globe been={been} planned={planned} home={home} dest={next?.country} destPt={next?.lat != null ? [next.lon, next.lat] : null} points={points} paused={paused || picking || !!pending} onPick={picking ? onGlobePick : null} t={t} />
+                    {pending && (
+                        <form onSubmit={e => { e.preventDefault(); if (!pending.name.trim()) return; addCity({ ...pending, name:pending.name.trim() }); setPending(null); }}
+                              style={{ display:"flex", gap:6, flexWrap:"wrap", justifyContent:"center", width:"100%" }}>
+                            <input autoFocus value={pending.name} onChange={e => setPending(p => ({ ...p, name:e.target.value }))} placeholder={L("Nom de ce lieu", "Name of this place")} aria-label={L("Nom de ce lieu", "Name of this place")} style={{ ...s.input, flex:"1 1 150px" }} />
+                            <select value={pending.status} onChange={e => setPending(p => ({ ...p, status:e.target.value }))} style={{ ...s.sel, width:"auto" }} aria-label={L("Statut", "Status")}>
+                                <option value="been">{L("Visitée", "Been")}</option><option value="planned">{L("À visiter", "To visit")}</option>
+                            </select>
+                            <button type="submit" className="bg" style={s.addBtn}>{L("Ajouter", "Add")}</button>
+                            <button type="button" onClick={() => setPending(null)} style={{ border:"none", background:"none", color:t.textSub, cursor:"pointer", fontSize:13 }}>✕</button>
+                        </form>
+                    )}
                     <div style={{ display:"flex", gap:18, fontSize:13, color:t.text }}>
                         <span><span style={{ display:"inline-block", width:10, height:10, borderRadius:"50%", background:`rgb(${t.accDeep})`, marginRight:6 }} />{L("Visité", "Been")}</span>
                         <span><span style={{ display:"inline-block", width:10, height:10, borderRadius:"50%", background:GOLD, marginRight:6 }} />{L("Prévu", "Planned")}</span>
+                        {(travel.bucket || []).some(b => b.lat != null) && <span><span style={{ display:"inline-block", width:7, height:7, borderRadius:"50%", border:`2px solid ${GOLD}`, marginRight:6 }} />{L("Rêve", "Dream")}</span>}
                     </div>
                     <div style={{ fontSize:13, color:t.textSub, textAlign:"center" }}>
                         {next ? L(`Vol vers ${next.place || countryName(next.country)}, prévu le ${fmtDate(next.start)}`, `Flying to ${next.place || countryName(next.country)}, planned for ${fmtDate(next.start)}`) : L("Fais-moi tourner ↻", "Spin me ↻")}
@@ -416,12 +572,53 @@ export function TravelView({ travel, onChange, s, t }) {
                 </div>
             </div>
 
+            {/* my cities */}
+            {sectionTitle(<>{L("Mes villes", "My cities")} <span style={{ fontSize:15, color:t.textSub, fontFamily:"inherit" }}>· {cities.filter(c => c.status === "been").length} {L("visitées", "visited")}</span></>)}
+            <p style={{ margin:"-6px 0 12px", fontSize:13, color:t.textSub }}>{L("Chaque ville devient un point sur le globe. Un petit village absent de la liste ? Place-le directement sur le globe.", "Each city becomes a pin on the globe. A tiny village that isn't listed? Drop it right on the globe.")}</p>
+            <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:14, alignItems:"flex-start" }}>
+                <CitySearch value={cityText} onText={setCityText} s={s} t={t} style={{ flex:"2 1 240px" }}
+                            placeholder={L("Ajouter une ville : Porto, Kyoto, Annecy…", "Add a city: Porto, Kyoto, Annecy…")}
+                            onPick={c => { addCity(c); setCityText(""); }} />
+                <select value={cityStatus} onChange={e => setCityStatus(e.target.value)} style={{ ...s.sel, width:"auto" }} aria-label={L("Statut", "Status")}>
+                    <option value="been">{L("Visitée", "Been")}</option><option value="planned">{L("À visiter", "To visit")}</option>
+                </select>
+                <button type="button" onClick={startPicking} className="pill" style={{ padding:"10px 18px", borderRadius:14, border:`1px solid ${t.inpBdr}`, background:t.card, color:t.text, fontWeight:600, fontSize:13, cursor:"pointer" }}>📍 {L("Placer sur le globe", "Drop a pin on the globe")}</button>
+            </div>
+            {cities.length > 0 && (
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))", gap:14 }}>
+                    {[["been", L("Visitées", "Been there")], ["planned", L("À visiter", "To visit")]].map(([st, label]) => {
+                        const group = cities.filter(c => c.status === st);
+                        if (!group.length) return null;
+                        return (
+                            <div key={st} style={{ ...card, padding:"16px 18px" }}>
+                                <div style={{ fontSize:12, fontWeight:700, letterSpacing:"0.08em", textTransform:"uppercase", color: st === "been" ? `rgb(${t.accDeep})` : GOLD, marginBottom:10 }}>{label} · {group.length}</div>
+                                <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+                                    {group.map(c => (
+                                        <span key={c.id} style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 10px 6px 12px", borderRadius:999, border:`1px solid ${t.inpBdr}`, fontSize:13, color:t.text }} title={countryName(c.cc)}>
+                                            <span aria-hidden="true" style={{ width:8, height:8, borderRadius:"50%", background: st === "been" ? `rgb(${t.accDeep})` : GOLD }} />
+                                            {c.name}
+                                            <button type="button" onClick={() => onChange({ cities:cities.map(x => x.id === c.id ? { ...x, status: st === "been" ? "planned" : "been" } : x) })}
+                                                    title={st === "been" ? L("Marquer à visiter", "Mark as to visit") : L("J'y suis allée ✓", "I've been ✓")}
+                                                    aria-label={st === "been" ? L("Marquer à visiter", "Mark as to visit") : L("Marquer visitée", "Mark as been")}
+                                                    style={{ border:"none", background:"none", color:t.textDim, cursor:"pointer", padding:0, fontSize:12 }}>{st === "been" ? "↺" : "✓"}</button>
+                                            <button type="button" onClick={() => onChange({ cities:cities.filter(x => x.id !== c.id) })} aria-label={L("Retirer", "Remove")} style={{ border:"none", background:"none", color:t.textDim, cursor:"pointer", padding:0 }}>✕</button>
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
             {/* bucket list */}
             {sectionTitle(L("Bucket list voyage", "Travel bucket list"))}
             <p style={{ margin:"-6px 0 12px", fontSize:13, color:t.textSub }}>{L("Les endroits dont tu rêves. Transforme-en un en voyage quand tu es prête.", "Places you dream about. Turn one into a trip whenever you are ready.")}</p>
-            <form onSubmit={e => { e.preventDefault(); if (!bucketText.trim()) return; onChange({ bucket:[...(travel.bucket || []), { id:uid(), place:bucketText.trim(), country:bucketCountry }] }); setBucketText(""); setBucketCountry(""); }}
+            <form onSubmit={e => { e.preventDefault(); if (!bucketText.trim()) return; onChange({ bucket:[...(travel.bucket || []), { id:uid(), place:bucketText.trim(), country:bucketCountry, ...(bucketPt || {}) }] }); setBucketText(""); setBucketCountry(""); setBucketPt(null); }}
                   style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:12 }}>
-                <input value={bucketText} onChange={e => setBucketText(e.target.value)} placeholder={L("Voir des aurores boréales, Kyoto au printemps…", "Northern lights, Kyoto in spring…")} style={{ ...s.input, flex:"2 1 220px" }} aria-label={L("Nouveau rêve", "New dream")} />
+                <CitySearch value={bucketText} s={s} t={t} style={{ flex:"2 1 220px" }} placeholder={L("Voir des aurores boréales, Kyoto au printemps…", "Northern lights, Kyoto in spring…")}
+                            onText={v => { setBucketText(v); setBucketPt(null); }}
+                            onPick={c => { setBucketText(c.name); setBucketCountry(c.cc); setBucketPt({ lat:c.lat, lon:c.lon }); }} />
                 <select value={bucketCountry} onChange={e => setBucketCountry(e.target.value)} style={{ ...s.sel, flex:"1 1 160px" }} aria-label={L("Pays", "Country")}>
                     <option value="">{L("Pays (facultatif)", "Country (optional)")}</option>
                     {list.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
@@ -434,7 +631,7 @@ export function TravelView({ travel, onChange, s, t }) {
                         <div style={{ fontSize:15, color:t.text, fontWeight:500 }}>✦ {b.place}</div>
                         {b.country && <div style={{ fontSize:12, color:t.textSub }}>{countryName(b.country)}</div>}
                         <div style={{ display:"flex", justifyContent:"space-between", marginTop:4 }}>
-                            <button type="button" onClick={() => setModal({ place:b.place, country:b.country, fromBucket:b.id })} style={{ border:"none", background:"none", padding:0, color:`rgb(${t.accDeep})`, cursor:"pointer", fontSize:12, fontWeight:600 }}>{L("→ En faire un voyage", "→ Make it a trip")}</button>
+                            <button type="button" onClick={() => setModal({ place:b.place, country:b.country, lat:b.lat, lon:b.lon, fromBucket:b.id })} style={{ border:"none", background:"none", padding:0, color:`rgb(${t.accDeep})`, cursor:"pointer", fontSize:12, fontWeight:600 }}>{L("→ En faire un voyage", "→ Make it a trip")}</button>
                             <button type="button" onClick={() => onChange({ bucket:(travel.bucket || []).filter(x => x.id !== b.id) })} aria-label={L("Supprimer", "Delete")} style={{ border:"none", background:"none", color:t.textDim, cursor:"pointer" }}>✕</button>
                         </div>
                     </div>
