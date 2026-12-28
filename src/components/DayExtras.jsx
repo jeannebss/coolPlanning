@@ -1,8 +1,6 @@
 import { useId, useState } from "react";
-import { dayPoints, dowOf } from "../lib/agenda.js";
 import { L, _LANG } from "../lib/i18n.js";
 import { FONT_HEAD } from "../lib/theme.js";
-import { localDate } from "../lib/utils.js";
 
 // ── Small building blocks for the Day view (liquid glass cards) ───────────────
 
@@ -146,47 +144,6 @@ export function SleepCard({ sleep, onChange, s, t, delay }) {
                    onChange={e => setDraft(+e.target.value)} onMouseUp={commit} onTouchEnd={commit} onKeyUp={commit} onBlur={commit}
                    style={{ width:"100%", minHeight:40, accentColor:`rgb(${t.accMid})`, boxShadow:"none", border:"none" }} />
             <p style={{ margin:"2px 0 0", fontSize:13, color:t.textSub }}>{hint}</p>
-        </GlassCard>
-    );
-}
-
-// ── The month in stars: a day lights up when 3 small things are done ─────────
-
-export function StarsCard({ data, dayKey, todayKey, onPickDay, s, t, delay }) {
-    const d = localDate(dayKey), y = d.getFullYear(), mo = d.getMonth();
-    const n = new Date(y, mo + 1, 0).getDate();
-    const first = `${y}-${String(mo + 1).padStart(2, "0")}-01`;
-    const offset = dowOf(first);
-    const days = Array.from({ length:n }, (_, i) => {
-        const dk = `${y}-${String(mo + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`;
-        return { dk, n:i + 1, lit: dk <= todayKey && dayPoints(data, dk) >= 3, future: dk > todayKey };
-    });
-    const lit = days.filter(x => x.lit).length;
-    const monthName = d.toLocaleDateString(loc(), { month:"long" });
-    return (
-        <GlassCard s={s} delay={delay} label={L("Le mois en étoiles", "The month in stars")}>
-            <CardTitle main={monthName.charAt(0).toUpperCase() + monthName.slice(1)} accent={L("en étoiles", "in stars")} right={`${lit} ${lit > 1 ? L("jours qui brillent", "shining days") : L("jour qui brille", "shining day")}`} t={t} />
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(7,minmax(0,1fr))", gap:5, maxWidth:380, margin:"0 auto" }}>
-                {DOW_SHORT().map(x => <span key={x} style={{ fontSize:10, color:t.textDim, textAlign:"center" }}>{x}</span>)}
-                {Array.from({ length:offset }, (_, i) => <span key={`e${i}`} />)}
-                {days.map((x, i) => (
-                    <button key={x.dk} type="button" onClick={() => onPickDay(x.dk)} title={localDate(x.dk).toLocaleDateString(loc(), { day:"numeric", month:"long" })}
-                            aria-label={`${x.n}${x.lit ? " ★" : ""}`}
-                            style={{ aspectRatio:"1", minHeight:28, borderRadius:"50%", display:"grid", placeItems:"center", fontSize:11, cursor:"pointer", padding:0,
-                                border: x.lit ? "none" : `1px solid ${t.cardBdr}`,
-                                background: x.lit ? `radial-gradient(circle at 32% 28%,rgba(255,255,255,.85),transparent 42%),${t.btn}` : t.inp,
-                                boxShadow: x.lit ? `0 0 16px -4px rgb(${t.accMid})` : "none",
-                                color: x.lit ? t.btnInk : t.textSub, opacity: x.future ? 0.4 : 1,
-                                outline: x.dk === todayKey ? `2px solid rgb(${t.accMid})` : x.dk === dayKey ? `1px dashed rgb(${t.accMid})` : "none", outlineOffset:2 }}>
-                        {x.lit
-                            ? <svg className="twinkle" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ animationDelay:`${-((i * 0.37) % 2.6)}s` }}><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" fill={t.btnInk} fillOpacity=".85" /></svg>
-                            : x.n}
-                    </button>
-                ))}
-            </div>
-            <p style={{ margin:"12px 0 0", fontSize:12, color:t.textSub }}>
-                {L("Un jour s'allume dès que 3 petites choses sont faites : tâches, habitudes ou ton objectif d'eau. Rien ne se remet à zéro.", "A day lights up once three small things are done: tasks, habits or your water goal. Nothing resets.")}
-            </p>
         </GlassCard>
     );
 }

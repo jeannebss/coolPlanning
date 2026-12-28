@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
+import { CookingMode } from "./CookingMode.jsx";
+import { CardTitle, GlassCard } from "./DayExtras.jsx";
+import { PaperSheet } from "./PaperSheet.jsx";
+import { PhotoPick } from "./PhotoPick.jsx";
 import { EmptyState } from "./common.jsx";
 import { L, _LANG, tr } from "../lib/i18n.js";
 import { MEAL_SLOTS, RECIPE_EMOJIS, RECIPE_TAGS, buildShoppingList, scaleIngredient, shoppingItemLabel } from "../lib/recipes.js";
+import { FONT_EM } from "../lib/theme.js";
 import { dateToKey, getTodayKey, localDate, randomItem, uid } from "../lib/utils.js";
 
 function ShoppingListPanel({ meals, recipes, shopping, onUpdateShopping, onRemoveMeal, s, t }) {
@@ -43,7 +48,7 @@ function ShoppingListPanel({ meals, recipes, shopping, onUpdateShopping, onRemov
             </div>
 
             {planned.length === 0
-                ? <div style={{ fontSize:12, color:t.textDim }}>{L("Aucun repas planifié sur cette période — utilise 📅 sur une recette.","No meals planned in this period — use 📅 on a recipe.")}</div>
+                ? <div style={{ fontSize:12, color:t.textDim }}>{L("Aucun repas planifié sur cette période — remplis le menu de la semaine.","No meals planned in this period — fill in the week's menu.")}</div>
                 : (
                     <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
                         {planned.map(m => (
@@ -68,10 +73,101 @@ function ShoppingListPanel({ meals, recipes, shopping, onUpdateShopping, onRemov
     );
 }
 
-export function RecipesView({ recipes, meals, shopping, onAdd, onUpdate, onDelete, onAddMeal, onRemoveMeal, onUpdateShopping, s, t }) {
+// The dish: her photo, or a plate drawn on a checked cloth
+function Dish({ recipe, height }) {
+    if (recipe.photo) return <span style={{ display:"block", height, background:`center / cover no-repeat url("${recipe.photo}")` }} />;
+    return (
+        <span aria-hidden="true" style={{ height, display:"grid", placeItems:"center", backgroundColor:"#f9dcd6", backgroundImage:"repeating-linear-gradient(0deg,rgba(190,70,100,0.17) 0 16px,transparent 16px 32px),repeating-linear-gradient(90deg,rgba(190,70,100,0.17) 0 16px,transparent 16px 32px)" }}>
+            <span style={{ width:height * 0.74, height:height * 0.74, borderRadius:"50%", display:"grid", placeItems:"center", fontSize:height * 0.34, background:"radial-gradient(circle,#fff 0 58%,#f1dfd8 59% 61%,#fffaf6 62%)", boxShadow:"0 10px 18px -8px rgba(90,20,40,0.45)" }}>{recipe.emoji || "🍽️"}</span>
+        </span>
+    );
+}
+
+// The next seven days: click a square or drop a recipe on it. The shopping list reads the same meals.
+function WeekMenu({ days, meals, recipes, onPick, onDrop, onOpen, onRemove, s, t }) {
+    const [over, setOver] = useState("");
+    return (
+        <GlassCard s={s} label={L("Le menu de la semaine","This week's menu")}>
+            <CardTitle main={L("Le menu","The menu")} accent={L("de la semaine","of the week")} right={L("Il remplit la liste de courses","It fills the shopping list")} t={t} />
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(7,minmax(0,1fr))", gap:8 }}>
+                {days.map(({ dk, label }) => (
+                    <div key={dk} style={{ display:"grid", gap:6, alignContent:"start", minWidth:0 }}>
+                        <span style={{ fontSize:13, fontWeight:600, color:t.text, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{label}</span>
+                        {Object.entries(MEAL_SLOTS).map(([slot, x]) => {
+                            const list = (meals[dk] || []).filter(m => (m.slot || "dinner") === slot), key = dk + slot;
+                            return (
+                                <div key={slot} onDragOver={e=>{ if (e.dataTransfer.types.includes("recipe")) { e.preventDefault(); setOver(key); } }} onDragLeave={()=>setOver("")} onDrop={e=>{ e.preventDefault(); setOver(""); onDrop(e.dataTransfer.getData("recipe"), dk, slot); }}
+                                     style={{ minHeight:74, borderRadius:10, display:"grid", gap:4, padding: list.length ? 5 : 0, boxSizing:"border-box", border:`1px ${list.length ? "solid" : "dashed"} ${over === key ? `rgb(${t.accMid})` : t.inpBdr}`, background: over === key ? `rgba(${t.accMid},0.2)` : t.inp }}>
+                                    {list.map(m => (
+                                        <span key={m.id} style={{ position:"relative", display:"flex", borderRadius:7, background:"#fff1ea", color:"#4a1830", minWidth:0 }}>
+                                            <button type="button" onClick={()=>recipes.some(r=>r.id===m.recipeId) && onOpen(m.recipeId)} style={{ flex:1, minWidth:0, padding:"7px 20px 7px 8px", border:"none", background:"none", color:"inherit", fontSize:12, fontWeight:600, textAlign:"left", cursor:"pointer", overflowWrap:"anywhere" }}>{m.emoji} {m.name}</button>
+                                            <button type="button" onClick={()=>onRemove(dk, m.id)} aria-label={L(`Retirer ${m.name}`,`Remove ${m.name}`)} style={{ position:"absolute", top:0, right:0, width:22, height:26, border:"none", background:"none", color:"#7c4a60", fontSize:11, cursor:"pointer" }}>✕</button>
+                                        </span>
+                                    ))}
+                                    {list.length === 0 && <button type="button" onClick={()=>onPick(dk, slot)} aria-label={`${label}, ${x.label()}`} style={{ border:"none", background:"none", color:t.textSub, fontSize:12, cursor:"pointer", borderRadius:10 }}>{x.icon} {x.label()}</button>}
+                                </div>
+                            );
+                        })}
+                    </div>
+                ))}
+            </div>
+        </GlassCard>
+    );
+}
+
+function RecipeSheet({ recipe:r, servings, onServings, cooked, last, days, meals, hasRoom, onPhoto, onCook, onCooked, onPlan, onEdit, onDelete, onClose }) {
+    const [slot, setSlot] = useState("dinner");
+    const btn = main => ({ minHeight:38, display:"inline-flex", alignItems:"center", padding:"0 15px", borderRadius:999, border:`1px solid ${main ? "transparent" : "rgba(74,24,48,0.32)"}`, background: main ? "#6e1f42" : "transparent", color: main ? "#fff" : "#4a1830", fontSize:13, fontWeight:600, cursor:"pointer" });
+    const h3 = { margin:"0 0 8px", font:`400 20px ${FONT_EM}`, color:"#8c2855" };
+    return (
+        <PaperSheet label={r.name} onClose={onClose} background="#fff8f1" width={760}>
+            <div style={{ margin:"-30px -26px 18px" }}><Dish recipe={r} height={210} /></div>
+            <div style={{ display:"grid", gap:18 }}>
+                <div style={{ display:"flex", gap:14, alignItems:"flex-start", flexWrap:"wrap" }}>
+                    <div style={{ flex:"1 1 260px" }}>
+                        <h2 style={{ margin:0, font:`400 30px/1.15 ${FONT_EM}`, overflowWrap:"anywhere" }}>{r.name}</h2>
+                        <p style={{ margin:"6px 0 0", fontSize:13, color:"#7c4a60" }}>{[r.prepTime && `${r.prepTime} min`, ...(r.tags||[]), cooked > 0 && L(`cuisinée ${cooked} ×`,`cooked ${cooked} ×`), last && L(`dernière fois le ${last.slice(8)}.${last.slice(5,7)}`,`last on ${last.slice(5)}`)].filter(Boolean).join(" · ")}</p>
+                    </div>
+                    {r.steps.length > 0 && <button type="button" onClick={onCook} style={{ ...btn(true), minHeight:46, padding:"0 22px", fontSize:15 }}>{L("Cuisiner","Cook")}</button>}
+                </div>
+                <div style={{ display:"flex", gap:32, flexWrap:"wrap" }}>
+                    <section style={{ flex:"1 1 220px" }}>
+                        <h3 style={h3}>{tr("ingredients_lbl")}</h3>
+                        {r.servings ? <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:10, fontSize:14 }}>
+                            <button type="button" onClick={()=>onServings(Math.max(1, servings - 1))} aria-label={L("Une portion de moins","One serving less")} style={{ ...btn(false), width:38, padding:0, justifyContent:"center" }}>−</button>
+                            <span aria-live="polite">{servings} {servings > 1 ? L("portions","servings") : L("portion","serving")}</span>
+                            <button type="button" onClick={()=>onServings(servings + 1)} aria-label={L("Une portion de plus","One serving more")} style={{ ...btn(false), width:38, padding:0, justifyContent:"center" }}>+</button>
+                        </div> : <p style={{ margin:"0 0 10px", fontSize:12, color:"#7c4a60" }}>{L("Indique le nombre de portions dans Modifier pour pouvoir l'ajuster.","Set the number of servings in Edit to be able to adjust it.")}</p>}
+                        <ul style={{ margin:0, paddingLeft:18, display:"grid", gap:5, fontSize:14 }}>{r.ingredients.map((x, i) => <li key={i}>{r.servings ? scaleIngredient(x, servings / r.servings) : x}</li>)}</ul>
+                    </section>
+                    {r.steps.length > 0 && <section style={{ flex:"2 1 320px" }}><h3 style={h3}>{tr("steps_lbl")}</h3><ol style={{ margin:0, paddingLeft:20, display:"grid", gap:8, fontSize:14, lineHeight:1.55 }}>{r.steps.map((x, i) => <li key={i}>{x}</li>)}</ol></section>}
+                </div>
+                {r.note && <p style={{ margin:0, font:`italic 400 16px/1.5 ${FONT_EM}`, color:"#7c4a60" }}>{r.note}</p>}
+                <section>
+                    <h3 style={h3}>{L("La mettre au menu","Put it on the menu")}</h3>
+                    <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+                        {Object.entries(MEAL_SLOTS).map(([id, x]) => <button key={id} type="button" aria-pressed={slot===id} onClick={()=>setSlot(id)} style={btn(slot===id)}>{x.icon} {x.label()}</button>)}
+                        <span style={{ width:12 }} />
+                        {days.map(({ dk, label }) => { const on = (meals[dk]||[]).some(m => m.recipeId===r.id && (m.slot||"dinner")===slot); return <button key={dk} type="button" disabled={on} onClick={()=>onPlan(dk, slot)} style={{ ...btn(false), background: on ? "#cfe6d8" : "transparent", cursor: on ? "default" : "pointer" }}>{label}{on ? " ✓" : ""}</button>; })}
+                    </div>
+                </section>
+                <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", paddingTop:14, borderTop:"1px solid rgba(74,24,48,0.14)" }}>
+                    <PhotoPick photo={r.photo} onPick={onPhoto} hasRoom={hasRoom} style={btn(false)} />
+                    <button type="button" onClick={onCooked} style={btn(false)}>{L("Je l'ai cuisinée","I cooked it")}</button>
+                    <button type="button" onClick={onEdit} style={btn(false)}>{L("Modifier","Edit")}</button>
+                    <button type="button" onClick={onDelete} style={{ marginLeft:"auto", border:"none", background:"none", color:"#b23a48", fontSize:13, cursor:"pointer", padding:"8px 4px" }}>{L("Supprimer","Delete")}</button>
+                </div>
+            </div>
+        </PaperSheet>
+    );
+}
+
+export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate, onDelete, onAddMeal, onRemoveMeal, onUpdateShopping, s, t }) {
     const [showShopping, setShowShopping] = useState(false);
     const [portions, setPortions] = useState({}); // recipeId → servings shown
-    const [planSlot, setPlanSlot] = useState("dinner");
+    const [openId, setOpenId] = useState(null);
+    const [cooking, setCooking] = useState(null);
+    const [slotFor, setSlotFor] = useState(null);   // { dk, slot }: the menu square being filled
     const today = getTodayKey();
     // how many times each recipe was cooked: planned meals up to today + manual "+1"
     const cookedStats = {};
@@ -86,8 +182,6 @@ export function RecipesView({ recipes, meals, shopping, onAdd, onUpdate, onDelet
     const [query, setQuery]       = useState("");
     const [showForm, setShowForm] = useState(false);
     const [editId, setEditId]     = useState(null);
-    const [expanded, setExpanded] = useState({});
-    const [planning, setPlanning] = useState(null);
 
     const emptyForm = { name:"", emoji:"🍽️", tags:[], prepTime:"", servings:"", ingredients:[""], steps:[""], note:"" };
     const [form, setForm] = useState(emptyForm);
@@ -111,6 +205,9 @@ export function RecipesView({ recipes, meals, shopping, onAdd, onUpdate, onDelet
         setShowForm(false); setEditId(null); setForm(emptyForm);
     };
 
+    const opened = recipes.find(r => r.id === openId), cook = recipes.find(r => r.id === cooking);
+    const planMeal = (r, dk, slot) => onAddMeal(dk, { id:uid(), recipeId:r.id, name:r.name, emoji:r.emoji||"🍽️", prepTime:r.prepTime, slot, servings:shownServings(r) });
+
     const planDays = Array.from({length:7},(_,i)=>{ const d=new Date(); d.setDate(d.getDate()+i); return { dk:dateToKey(d), label:i===0?tr("today_lbl"):i===1?tr("tomorrow_lbl"):d.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"short",day:"numeric"}) }; });
 
     const ingRefs  = useRef([]);
@@ -126,7 +223,8 @@ export function RecipesView({ recipes, meals, shopping, onAdd, onUpdate, onDelet
     const col = "#f97316";
 
     return (
-        <div className="fi" style={{ display:"grid", gap:14 }}>
+        <>
+        <div className="fi" style={{ display:"grid", gap:18 }}>
             {/* Header bar */}
             <div style={{ display:"flex", gap:10, alignItems:"center" }}>
                 <div style={{ position:"relative", flex:1 }}>
@@ -135,9 +233,7 @@ export function RecipesView({ recipes, meals, shopping, onAdd, onUpdate, onDelet
                 </div>
                 <button title={L("Recette au hasard","Random recipe")} onClick={()=>{
                             if (!filtered.length) return;
-                            const r = randomItem(filtered);
-                            setExpanded({ [r.id]:true });
-                            setTimeout(()=>document.getElementById("recipe-"+r.id)?.scrollIntoView({ behavior:"smooth", block:"center" }), 50);
+                            setOpenId(randomItem(filtered).id);
                         }}
                         style={{ padding:"9px 12px", borderRadius:10, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:14, cursor:"pointer" }}>🎲</button>
                 <button onClick={()=>setShowShopping(v=>!v)}
@@ -152,106 +248,41 @@ export function RecipesView({ recipes, meals, shopping, onAdd, onUpdate, onDelet
 
             {showShopping && <ShoppingListPanel meals={meals} recipes={recipes} shopping={shopping} onUpdateShopping={onUpdateShopping} onRemoveMeal={onRemoveMeal} s={s} t={t} />}
 
+            <WeekMenu days={planDays} meals={meals} recipes={recipes} onPick={(dk, slot) => setSlotFor({ dk, slot })} onDrop={(id, dk, slot) => { const r = recipes.find(x => x.id === id); if (r) planMeal(r, dk, slot); }} onOpen={setOpenId} onRemove={onRemoveMeal} s={s} t={t} />
+
             {/* Recipe cards */}
             {filtered.length === 0
                 ? <EmptyState t={t} padding={40} fontSize={13}>{q?tr("no_recipe_found"):tr("no_recipes")}</EmptyState>
-                : filtered.map(r => {
-                    const isOpen = !!expanded[r.id];
-                    const isPlanning = planning === r.id;
-                    return (
-                        <div key={r.id} id={"recipe-"+r.id} className="gc" style={{ ...s.card, border:`1px solid ${isOpen?"rgba(249,115,22,0.3)":t.cardBdr}`, transition:"border-color 0.2s" }}>
-                            {/* Card header */}
-                            <div style={{ display:"flex", alignItems:"center", gap:12, padding:"14px 16px", cursor:"pointer" }} onClick={()=>setExpanded(e=>({...e,[r.id]:!e[r.id]}))}>
-                                <span style={{ fontSize:28, flexShrink:0 }}>{r.emoji||"🍽️"}</span>
-                                <div style={{ flex:1, minWidth:0 }}>
-                                    <div style={{ fontSize:14, fontWeight:700, color:t.text }}>{r.name}</div>
-                                    <div style={{ display:"flex", flexWrap:"wrap", gap:4, marginTop:4 }}>
-                                        {(r.tags||[]).map(tg=><span key={tg} style={{ fontSize:10, padding:"1px 7px", borderRadius:20, background:"rgba(249,115,22,0.1)", color:col, border:"1px solid rgba(249,115,22,0.2)" }}>{tg}</span>)}
-                                        {r.prepTime && <span style={{ fontSize:10, color:t.textDim }}>⏱ {r.prepTime} min</span>}
-                                        {r.servings && <span style={{ fontSize:10, color:t.textDim }}>👥 {r.servings}</span>}
-                                        {cookedCount(r) > 0 && <span style={{ fontSize:10, color:t.textDim }} title={lastCooked(r) ? L("Dernière fois : ","Last time: ") + lastCooked(r) : ""}>👨‍🍳 {L(`cuisinée ${cookedCount(r)} fois`, `cooked ${cookedCount(r)}×`)}</span>}
-                                    </div>
-                                </div>
-                                <div style={{ display:"flex", gap:6, alignItems:"center" }}>
-                                    <button onClick={e=>{e.stopPropagation();setPlanning(isPlanning?null:r.id);}} title={tr("plan_btn")}
-                                            style={{ padding:"5px 11px", borderRadius:8, border:`1px solid ${isPlanning?"rgba(249,115,22,0.5)":t.inpBdr}`, background:isPlanning?"rgba(249,115,22,0.12)":"transparent", color:isPlanning?col:t.textSub, fontSize:12, cursor:"pointer", fontWeight:600 }}>
-                                        📅
-                                    </button>
-                                    <button onClick={e=>{e.stopPropagation();openEdit(r);}} style={{ background:"none", border:"none", cursor:"pointer", fontSize:13, color:t.textDim, padding:"4px" }}>✏️</button>
-                                    <button onClick={e=>{e.stopPropagation();onDelete(r.id);}} style={{ background:"none", border:"none", cursor:"pointer", fontSize:13, color:t.delColor, padding:"4px" }}>✕</button>
-                                    <span style={{ fontSize:11, color:t.textDim }}>{isOpen?"▲":"▼"}</span>
-                                </div>
-                            </div>
+                : <ul style={{ listStyle:"none", margin:0, padding:0, display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(210px,1fr))", gap:20 }}>
+                    {filtered.map(r => (
+                        <li key={r.id} draggable onDragStart={e=>e.dataTransfer.setData("recipe", r.id)}>
+                            <button type="button" className="vb-card" onClick={()=>setOpenId(r.id)} aria-label={r.name}
+                                    style={{ display:"block", width:"100%", height:"100%", padding:0, overflow:"hidden", border:"none", borderRadius:8, background:"#fff8f1", color:"#4a1830", textAlign:"left", cursor:"pointer", boxShadow:"0 16px 28px -18px rgba(0,0,0,0.7)" }}>
+                                <Dish recipe={r} height={140} />
+                                <span style={{ display:"grid", gap:5, padding:"12px 14px 16px" }}>
+                                    <span style={{ font:`400 19px/1.2 ${FONT_EM}`, overflowWrap:"anywhere" }}>{r.name}</span>
+                                    <span style={{ fontSize:12, color:"#7c4a60" }}>{[r.prepTime && `${r.prepTime} min`, r.servings && `${r.servings} ${L("pers.","serv.")}`, cookedCount(r) > 0 && L(`cuisinée ${cookedCount(r)} ×`,`cooked ${cookedCount(r)} ×`)].filter(Boolean).join(" · ")}</span>
+                                    {r.tags?.length > 0 && <span style={{ fontSize:12, color:"#a8506a" }}>{r.tags.join(", ")}</span>}
+                                </span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>}
+        </div>
 
-                            {/* Plan day picker */}
-                            {isPlanning && (
-                                <div style={{ padding:"8px 16px 12px", borderTop:`1px solid ${t.divider}`, display:"flex", flexWrap:"wrap", gap:6 }}>
-                                    <div style={{ width:"100%", display:"flex", alignItems:"center", gap:6, marginBottom:2 }}>
-                                        <span style={{ fontSize:11, color:t.textDim }}>{tr("schedule_for")}</span>
-                                        {Object.entries(MEAL_SLOTS).map(([id,sl]) => (
-                                            <button key={id} onClick={()=>setPlanSlot(id)}
-                                                    style={{ padding:"2px 9px", borderRadius:20, fontSize:11, cursor:"pointer", border:`1px solid ${planSlot===id?"rgba(249,115,22,0.5)":t.inpBdr}`, background:planSlot===id?"rgba(249,115,22,0.12)":"transparent", color:planSlot===id?col:t.textSub }}>
-                                                {sl.icon} {sl.label()}
-                                            </button>
-                                        ))}
-                                        {shownServings(r) && <span style={{ fontSize:11, color:t.textDim, marginLeft:"auto" }}>👥 {shownServings(r)}</span>}
-                                    </div>
-                                    {planDays.map(({dk,label})=>{
-                                        const already = (meals[dk]||[]).some(m=>m.recipeId===r.id && (m.slot||"dinner")===planSlot);
-                                        return (
-                                            <button key={dk} onClick={()=>{ if(!already){ onAddMeal(dk,{id:uid(),recipeId:r.id,name:r.name,emoji:r.emoji||"🍽️",prepTime:r.prepTime,slot:planSlot,servings:shownServings(r)}); } setPlanning(null); }}
-                                                    style={{ padding:"5px 12px", borderRadius:8, fontSize:11, cursor:already?"default":"pointer", fontWeight:600,
-                                                        border:`1px solid ${already?"rgba(52,211,153,0.3)":"rgba(249,115,22,0.3)"}`,
-                                                        background:already?"rgba(52,211,153,0.08)":"rgba(249,115,22,0.08)",
-                                                        color:already?"#34d399":col }}>
-                                                {label}{already?" ✓":""}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )}
-
-                            {/* Expanded content */}
-                            {isOpen && (
-                                <div style={{ padding:"12px 18px 16px", borderTop:`1px solid ${t.divider}`, display:"grid", gap:14 }}>
-                                    <div style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
-                                        {r.servings ? (
-                                            <div style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, color:t.textSub }}>
-                                                👥 {L("Portions","Servings")}
-                                                <button onClick={()=>setPortions(p=>({ ...p, [r.id]:Math.max(1,(shownServings(r)||1)-1) }))} style={{ width:24, height:24, borderRadius:6, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.text, cursor:"pointer" }}>−</button>
-                                                <strong style={{ color:t.text, minWidth:16, textAlign:"center" }}>{shownServings(r)}</strong>
-                                                <button onClick={()=>setPortions(p=>({ ...p, [r.id]:(shownServings(r)||1)+1 }))} style={{ width:24, height:24, borderRadius:6, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.text, cursor:"pointer" }}>+</button>
-                                                {shownServings(r)!==r.servings && <span style={{ fontSize:10, color:t.textTiny }}>({L("recette pour","recipe for")} {r.servings})</span>}
-                                            </div>
-                                        ) : <span style={{ fontSize:11, color:t.textTiny }}>{L("Ajoute un nombre de portions (✏️) pour pouvoir les ajuster.","Add a number of servings (✏️) to scale it.")}</span>}
-                                        <button onClick={()=>onUpdate(r.id,{ cookedExtra:(r.cookedExtra||0)+1, lastCooked:today })}
-                                                style={{ marginLeft:"auto", padding:"4px 10px", borderRadius:8, border:`1px solid ${col}55`, background:"transparent", color:col, fontSize:11, cursor:"pointer", fontWeight:600 }}>
-                                            👨‍🍳 {L("Je l'ai cuisinée","I cooked it")} ({cookedCount(r)})
-                                        </button>
-                                    </div>
-                                    {r.ingredients.length > 0 && (
-                                        <div>
-                                            <div style={{ fontSize:11, fontWeight:700, color:col, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.7px" }}>{tr("ingredients_lbl")}</div>
-                                            <ul style={{ margin:0, padding:"0 0 0 18px", display:"grid", gap:4 }}>
-                                                {r.ingredients.map((ing,i)=><li key={i} style={{ fontSize:13, color:t.text }}>{r.servings ? scaleIngredient(ing, shownServings(r)/r.servings) : ing}</li>)}
-                                            </ul>
-                                        </div>
-                                    )}
-                                    {r.steps.length > 0 && (
-                                        <div>
-                                            <div style={{ fontSize:11, fontWeight:700, color:col, marginBottom:8, textTransform:"uppercase", letterSpacing:"0.7px" }}>{tr("steps_lbl")}</div>
-                                            <ol style={{ margin:0, padding:"0 0 0 18px", display:"grid", gap:6 }}>
-                                                {r.steps.map((st,i)=><li key={i} style={{ fontSize:13, color:t.text, lineHeight:1.5 }}>{st}</li>)}
-                                            </ol>
-                                        </div>
-                                    )}
-                                    {r.note && <div style={{ fontSize:12, color:t.textDim, fontStyle:"italic", borderLeft:`2px solid ${col}44`, paddingLeft:10 }}>{r.note}</div>}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })
-            }
+            {opened && <RecipeSheet recipe={opened} servings={shownServings(opened)} onServings={n=>setPortions(p=>({ ...p, [opened.id]:n }))} cooked={cookedCount(opened)} last={lastCooked(opened)} days={planDays} meals={meals} hasRoom={hasRoom}
+                                    onPhoto={photo=>onUpdate(opened.id,{ photo })} onCook={()=>{ setOpenId(null); setCooking(opened.id); }} onCooked={()=>onUpdate(opened.id,{ cookedExtra:(opened.cookedExtra||0)+1, lastCooked:today })}
+                                    onPlan={(dk, slot)=>planMeal(opened, dk, slot)} onEdit={()=>{ setOpenId(null); openEdit(opened); }} onDelete={()=>{ setOpenId(null); onDelete(opened.id); }} onClose={()=>setOpenId(null)} />}
+            {cook && <CookingMode recipe={cook} servings={shownServings(cook)} onDone={()=>{ onUpdate(cook.id,{ cookedExtra:(cook.cookedExtra||0)+1, lastCooked:today }); setCooking(null); }} onClose={()=>setCooking(null)} />}
+            {slotFor && (
+                <PaperSheet label={L("Choisir une recette","Pick a recipe")} onClose={()=>setSlotFor(null)} width={440}>
+                    <h2 style={{ margin:"0 0 14px", font:`400 24px ${FONT_EM}` }}>{localDate(slotFor.dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{ weekday:"long" })}, {MEAL_SLOTS[slotFor.slot].label().toLowerCase()}</h2>
+                    {recipes.length === 0 && <p style={{ margin:0 }}>{L("Ajoute d'abord une recette.","Add a recipe first.")}</p>}
+                    <ul style={{ listStyle:"none", margin:0, padding:0 }}>
+                        {[...recipes].sort((a,b)=>a.name.localeCompare(b.name,"fr")).map(r => <li key={r.id}><button type="button" onClick={()=>{ planMeal(r, slotFor.dk, slotFor.slot); setSlotFor(null); }} style={{ width:"100%", display:"flex", gap:12, padding:"11px 4px", border:"none", borderBottom:"1px solid rgba(74,24,48,0.12)", background:"none", color:"#4a1830", fontSize:15, textAlign:"left", cursor:"pointer" }}><span aria-hidden="true">{r.emoji||"🍽️"}</span>{r.name}</button></li>)}
+                    </ul>
+                </PaperSheet>
+            )}
 
             {/* Add/Edit form modal */}
             {showForm && (
@@ -339,6 +370,6 @@ export function RecipesView({ recipes, meals, shopping, onAdd, onUpdate, onDelet
                     </div>
                 </div>
             )}
-        </div>
+        </>
     );
 }

@@ -1,176 +1,156 @@
 import { useState } from "react";
-import { ProgressBar, StatCard } from "./common.jsx";
-import { catCol } from "../lib/categories.js";
+import { CardTitle, GlassCard } from "./DayExtras.jsx";
+import { PaperSheet } from "./PaperSheet.jsx";
+import { Flower, Plant } from "./Plant.jsx";
+import { FLOWERS, PETALS, flowerOf, levelName, levelOf, petalName, ticksOf, toNext } from "../lib/garden.js";
 import { useDragReorder } from "../lib/hooks.js";
-import { _LANG, tr } from "../lib/i18n.js";
-import { computeDayStreak, computeWeekStreak, habitOnDay, localDate, pc } from "../lib/utils.js";
+import { L, _LANG } from "../lib/i18n.js";
+import { computeDayStreak, computeWeekStreak, habitOnDay, localDate, uid } from "../lib/utils.js";
 
 const DOW = () => (_LANG==="fr" ? "L,M,M,J,V,S,D" : "M,T,W,T,F,S,S").split(",");
 const DOW_LONG = () => (_LANG==="fr" ? "lun.,mar.,mer.,jeu.,ven.,sam.,dim." : "Mon,Tue,Wed,Thu,Fri,Sat,Sun").split(",");
-const daysLabel = days => days?.length && days.length < 7 ? days.slice().sort().map(d => DOW_LONG()[d]).join(" ") : "";
 
-// ── HabitsView ────────────────────────────────────────────────────────────────
+// ── HabitsView: a garden. Each habit is a plant that grows when it is ticked ──
 
-function HabitRow({ habit, idx, done, streak, onToggle, onRemove, onUpdate, onReorder, schedulable, offDay, t }) {
-    const [picking,  setPicking]  = useState(false);
-    const [editing,  setEditing]  = useState(false);
-    const [editText, setEditText] = useState(habit.text);
-    const [editIcon, setEditIcon] = useState(habit.icon);
-    const { dragOver, dragProps } = useDragReorder(idx, onReorder, "habitIdx");
+const SOIL = "#4b2a26", CREAM = "#fbeee6";
+const SKY = 138, BED = 78;   // height of the sky and of the soil in each row of a flower bed
 
-    const commitEdit = () => {
-        if (editText.trim()) onUpdate(habit.id, { text:editText.trim(), icon:editIcon||habit.icon });
-        setEditing(false);
-    };
-
+function PlantCell({ habit, idx, kind, done, off, ticks, streak, onToggle, onOpen, onReorder }) {
+    const { dragOver, dragProps } = useDragReorder(idx, onReorder, `habit-${kind}`);
+    const level = levelOf(ticks, kind);
     return (
-        <div style={{ marginBottom:5 }}>
-        <div
-            {...dragProps}
-            className="fu"
-            style={{ display:"flex", alignItems:"center", gap:11, padding:"11px 14px", borderRadius:10, opacity: offDay ? 0.5 : 1, background:done?"rgba(52,211,153,0.06)":t.habitBg, border:`1px solid ${dragOver?"rgba(var(--acc),0.5)":done?"rgba(52,211,153,0.2)":t.cardBdr}`, outline:dragOver?"2px dashed rgba(var(--acc),0.35)":"none" }}>
-            <span style={{ cursor:"grab", color:t.textTiny, fontSize:13, flexShrink:0, userSelect:"none" }}>⠿</span>
-            {editing ? (
-                <>
-                    <input value={editIcon} onChange={e=>setEditIcon(e.target.value)}
-                           style={{ width:38, textAlign:"center", background:t.inp, border:`1px solid ${t.inpBdr}`, borderRadius:6, padding:"3px 4px", fontSize:18, color:t.text, flexShrink:0 }} />
-                    <input value={editText} onChange={e=>setEditText(e.target.value)} autoFocus
-                           onKeyDown={e=>{ if(e.key==="Enter"||e.key==="Escape") commitEdit(); }} onBlur={commitEdit}
-                           style={{ flex:1, background:t.inp, border:`1px solid ${t.inpBdr}`, borderRadius:6, padding:"5px 8px", fontSize:13, color:t.text }} />
-                </>
-            ) : (
-                <div className="hr" style={{ display:"flex", alignItems:"center", gap:11, flex:1, cursor:"pointer" }} onClick={()=>onToggle(habit.id)}>
-                    <span style={{ fontSize:20 }}>{habit.icon}</span>
-                    <span onDoubleClick={e=>{ e.stopPropagation(); setEditing(true); setEditText(habit.text); setEditIcon(habit.icon); }}
-                          title={tr("double_click")}
-                          style={{ flex:1, fontSize:13, color:done?t.textDim:t.text, textDecoration:done?"line-through":"none", fontWeight:done?400:500 }}>{habit.text}</span>
-                    {schedulable && daysLabel(habit.days) && <span style={{ fontSize:11, color:t.textSub, whiteSpace:"nowrap" }}>{daysLabel(habit.days)}</span>}
-                    {streak>1 && <span className="fl" style={{ fontSize:12, color:"#f97316", fontWeight:700 }}>🔥{streak}</span>}
-                    <div style={{ width:22, height:22, borderRadius:6, border:`2px solid ${done?"#34d399":t.checkboxBdr}`, background:done?"#34d399":"transparent", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, boxShadow:done?"0 0 12px #34d39966":"none", transition:"all 0.2s" }}>
-                        {done && <span style={{ color:"#0f0f1a", fontSize:11, fontWeight:900 }}>✓</span>}
-                    </div>
-                </div>
-            )}
-            {schedulable && <button type="button" onClick={e=>{ e.stopPropagation(); onUpdate(habit.id, { supp: !habit.supp }); }} aria-pressed={!!habit.supp}
-                                    title={_LANG==="fr" ? (habit.supp ? "Complément (affiché sur l'accueil)" : "Marquer comme complément") : (habit.supp ? "Supplement (shown on the home page)" : "Mark as a supplement")}
-                                    aria-label={_LANG==="fr" ? "Complément" : "Supplement"}
-                                    style={{ background:"none", border:"none", cursor:"pointer", fontSize:14, padding:"2px 4px", flexShrink:0, opacity: habit.supp ? 1 : 0.35, filter: habit.supp ? "none" : "grayscale(1)" }}>💊</button>}
-            {schedulable && <button type="button" onClick={e=>{ e.stopPropagation(); setPicking(v=>!v); }} aria-expanded={picking}
-                                    title={_LANG==="fr" ? "Choisir les jours" : "Pick the days"} aria-label={_LANG==="fr" ? "Choisir les jours" : "Pick the days"}
-                                    style={{ background:"none", border:"none", cursor:"pointer", fontSize:14, padding:"2px 4px", flexShrink:0, opacity: picking || daysLabel(habit.days) ? 1 : 0.55 }}>📅</button>}
-            <button className="db" style={{ background:"none", border:"none", cursor:"pointer", fontSize:14, color:t.delColor, padding:"2px 4px", flexShrink:0 }} onClick={e=>{ e.stopPropagation(); onRemove(habit.id); }}>✕</button>
-        </div>
-        {picking && (
-            <div className="fu" style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", padding:"8px 14px 4px 38px" }}>
-                <span style={{ fontSize:11, color:t.textSub, marginRight:4 }}>{_LANG==="fr" ? "Quels jours ?" : "Which days?"}</span>
-                {DOW().map((lbl, d) => {
-                    const on = !habit.days?.length || habit.days.includes(d);
-                    const toggle = () => {
-                        const cur = habit.days?.length ? habit.days : [0,1,2,3,4,5,6];
-                        const next = on ? cur.filter(x => x !== d) : [...cur, d].sort();
-                        if (next.length === 0) return; // at least one day
-                        onUpdate(habit.id, { days: next.length === 7 ? [] : next });
-                    };
-                    return <button key={d} type="button" onClick={toggle} aria-pressed={on} aria-label={DOW_LONG()[d]}
-                                   style={{ width:30, height:30, borderRadius:"50%", border:`1px solid ${on ? "transparent" : t.inpBdr}`, background: on ? "rgb(var(--acc))" : "transparent", color: on ? "#fff" : t.textSub, fontSize:12, fontWeight:700, cursor:"pointer" }}>{lbl}</button>;
-                })}
-                <button type="button" onClick={() => onUpdate(habit.id, { days: [] })} style={{ marginLeft:4, background:"none", border:"none", color:t.textSub, fontSize:11, cursor:"pointer", textDecoration:"underline" }}>{_LANG==="fr" ? "tous les jours" : "every day"}</button>
-            </div>
-        )}
-        </div>
+        <li {...dragProps} style={{ position:"relative", height:SKY + BED, outline: dragOver ? `2px dashed ${CREAM}` : "none", outlineOffset:-4, borderRadius:14 }}>
+            <button type="button" className="plant" aria-pressed={done} onClick={() => onToggle(habit.id)} aria-label={habit.text}
+                    title={`${habit.text} · ${levelName(level)}`}
+                    style={{ position:"absolute", inset:0, width:"100%", display:"block", padding:0, border:"none", background:"none", cursor:"pointer", color:CREAM, textAlign:"center" }}>
+                <span style={{ position:"absolute", left:0, right:0, top:0, height:SKY + 6, display:"flex", alignItems:"flex-end", justifyContent:"center",
+                    background: done ? "radial-gradient(circle at 50% 58%, rgba(255,224,170,0.42), transparent 62%)" : "none", transition:"background .5s" }}>
+                    <span key={`${level}-${done}`} className={done ? "plant-pop" : ""} style={{ transformOrigin:"50% 100%", opacity: off ? 0.45 : done ? 1 : 0.92, filter: done ? "none" : "saturate(.85)", transition:"opacity .4s, filter .4s" }}><Plant habit={habit} level={level} /></span>
+                </span>
+                <span style={{ position:"absolute", left:6, right:6, top:SKY + 14, display:"grid", gap:3, justifyItems:"center" }}>
+                    <span style={{ fontSize:13, fontWeight:600, lineHeight:1.25, display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere" }}>{habit.icon} {habit.text}</span>
+                    <span style={{ fontSize:11, color:"rgba(251,238,230,0.78)" }}>{off ? L("se repose", "resting") : ticks ? `${ticks} ×` : L("à planter", "to plant")}{streak > 1 ? ` · 🔥 ${streak}` : ""}</span>
+                </span>
+                <span aria-hidden="true" style={{ position:"absolute", top:10, left:10, width:24, height:24, borderRadius:"50%", display:"grid", placeItems:"center", fontSize:12, fontWeight:800, border: done ? "none" : "2px solid rgba(251,238,230,0.5)", background: done ? "#f1cf7c" : "transparent", color:"#4a1830" }}>{done ? "✓" : ""}</span>
+            </button>
+            <button type="button" className="plant-more" onClick={() => onOpen(habit)} aria-label={L(`Modifier : ${habit.text}`, `Edit: ${habit.text}`)}
+                    style={{ position:"absolute", top:6, right:6, width:32, height:32, border:"none", borderRadius:"50%", background:"rgba(40,12,22,0.35)", color:CREAM, cursor:"pointer", fontSize:15, lineHeight:1 }}>⋯</button>
+        </li>
     );
 }
 
-function AddHabitRow({ text, setText, icon, setIcon, onAdd, placeholder, divider, s }) {
+function Bed({ title, accent, right, hint, onPlant, plantLabel, children, s, t, delay }) {
     return (
-        <div style={{ display:"flex", gap:6, padding:"10px 12px", borderTop:`1px solid ${divider}` }}>
-            <input value={icon} onChange={e=>setIcon(e.target.value)} style={{ ...s.input, width:46, textAlign:"center", padding:"8px 4px", flexShrink:0 }} placeholder="🌟" />
-            <input value={text} onChange={e=>setText(e.target.value)}
-                   onKeyDown={e=>{ if(e.key==="Enter"&&text.trim()){ onAdd(text.trim(), icon||"⭐"); setText(""); setIcon("⭐"); } }}
-                   style={{ ...s.input, flex:1 }} placeholder={placeholder || tr("add_habit_ph")} />
-            <button className="bg" style={{ ...s.addBtn, padding:"8px 14px", fontSize:12 }}
-                    onClick={()=>{ if(text.trim()){ onAdd(text.trim(), icon||"⭐"); setText(""); setIcon("⭐"); } }}>+</button>
-        </div>
+        <GlassCard s={s} delay={delay} label={`${title} ${accent}`}>
+            <CardTitle main={title} accent={accent} right={right} t={t} />
+            {hint && <p style={{ margin:"-4px 0 12px", fontSize:13, color:t.textSub }}>{hint}</p>}
+            <ul style={{ listStyle:"none", margin:0, padding:"0 8px", borderRadius:16, overflow:"hidden", display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(128px,1fr))",
+                backgroundImage:`repeating-linear-gradient(180deg, #5b2a4c 0, #a4597a ${SKY * 0.6}px, #e2a48f ${SKY}px, #6a3d30 ${SKY}px, ${SOIL} ${SKY + 7}px, ${SOIL} ${SKY + BED}px)` }}>
+                {children}
+                <li style={{ height:SKY + BED }}>
+                    <button type="button" className="plant-new" onClick={onPlant} style={{ width:"100%", height:"100%", border:"none", background:"none", color:CREAM, cursor:"pointer", display:"grid", gridTemplateRows:`${SKY}px 1fr`, justifyItems:"center", padding:0 }}>
+                        <span aria-hidden="true" style={{ alignSelf:"end", marginBottom:12, width:44, height:44, borderRadius:"50%", border:"2px dashed rgba(251,238,230,0.75)", display:"grid", placeItems:"center", fontSize:22 }}>+</span>
+                        <span style={{ marginTop:14, fontSize:13, fontWeight:600 }}>{plantLabel}</span>
+                    </button>
+                </li>
+            </ul>
+        </GlassCard>
+    );
+}
+
+const KINDS = () => [["day", L("Chaque jour", "Daily")], ["week", L("Chaque semaine", "Weekly")], ["supp", L("Complément", "Supplement")]];
+
+// Add or edit a habit. `sheet` = { kind, habit? }; an existing weekly habit stays weekly.
+function HabitSheet({ sheet, info, onSave, onRemove, onClose }) {
+    const { habit } = sheet;
+    const [kind, setKind] = useState(sheet.kind);
+    const [text, setText] = useState(habit?.text || "");
+    const [icon, setIcon] = useState(habit?.icon || (sheet.kind === "supp" ? "💊" : "🌱"));
+    const [days, setDays] = useState(habit?.days?.length ? habit.days : [0,1,2,3,4,5,6]);
+    const [look, setLook] = useState(() => { const f = flowerOf(habit || { id:uid() }); return { flower:f.kind, petal:f.petal }; });
+    const pick = on => ({ width:44, height:44, padding:0, display:"grid", placeItems:"center", borderRadius:12, border:`2px solid ${on ? "#6e1f42" : "transparent"}`, background: on ? "rgba(110,31,66,0.1)" : "transparent", cursor:"pointer" });
+    const field = { padding:"10px 12px", borderRadius:10, border:"1px solid rgba(74,24,48,0.3)", background:"rgba(255,255,255,0.7)", color:"#4a1830", fontSize:15, fontFamily:"inherit", colorScheme:"light" };
+    const chip = on => ({ minHeight:36, padding:"0 14px", borderRadius:999, border:"1px solid rgba(74,24,48,0.3)", background: on ? "#6e1f42" : "transparent", color: on ? "#fff" : "#4a1830", fontSize:13, fontWeight:600, cursor:"pointer" });
+    const flip = d => setDays(cur => { const next = cur.includes(d) ? cur.filter(x => x !== d) : [...cur, d].sort(); return next.length ? next : cur; });   // at least one day
+    const submit = e => { e.preventDefault(); if (text.trim()) onSave(kind, { text:text.trim(), icon:icon.trim() || "🌱", ...look, ...(kind === "week" ? {} : { days: days.length === 7 ? [] : days, supp: kind === "supp" }) }); };
+    const kinds = habit ? (sheet.kind === "week" ? [] : KINDS().filter(k => k[0] !== "week")) : KINDS();
+    return (
+        <PaperSheet label={habit ? habit.text : L("Planter une habitude", "Plant a habit")} onClose={onClose} width={460}>
+            <form onSubmit={submit} style={{ display:"grid", gap:16 }}>
+                <h2 style={{ margin:0, fontSize:20, fontWeight:600 }}>{habit ? L("Ta plante", "Your plant") : L("Planter une habitude", "Plant a habit")}</h2>
+                {habit && (
+                    <div style={{ display:"flex", alignItems:"center", gap:16, padding:"6px 14px", borderRadius:14, background:"rgba(110,31,66,0.07)" }}>
+                        <Plant habit={{ ...habit, ...look }} level={info.level} size={84} />
+                        <p style={{ margin:0, fontSize:14, lineHeight:1.5 }}>{L("Cochée", "Ticked")} <strong>{info.ticks} ×</strong>, {levelName(info.level)}.<br />
+                            {info.next ? L(`Encore ${info.next} et elle grandit.`, `${info.next} more and it grows.`) : L("Elle a fini de grandir, bravo.", "Fully grown, well done.")}
+                            {info.streak > 1 && <><br />🔥 {info.streak} {info.kind === "week" ? L("semaines de suite", "weeks in a row") : L("jours de suite", "days in a row")}</>}</p>
+                    </div>
+                )}
+                <div style={{ display:"flex", gap:8 }}>
+                    <input value={icon} onChange={e => setIcon(e.target.value)} aria-label={L("Icône", "Icon")} style={{ ...field, width:54, textAlign:"center", fontSize:18 }} />
+                    <input value={text} onChange={e => setText(e.target.value)} autoFocus={!habit} aria-label={L("Nom de l'habitude", "Habit name")} placeholder={kind === "supp" ? L("Vitamine D, magnésium…", "Vitamin D, magnesium…") : L("Lire dix minutes, marcher…", "Read ten minutes, walk…")} style={{ ...field, flex:1, minWidth:0 }} />
+                </div>
+                {kinds.length > 0 && <div role="group" aria-label={L("Rythme", "Rhythm")} style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+                    {kinds.map(([id, lbl]) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => { setKind(id); if (id === "supp" && icon === "🌱") setIcon("💊"); }} style={chip(kind === id)}>{lbl}</button>)}
+                </div>}
+                {kind !== "week" && <div role="group" aria-label={L("Quels jours ?", "Which days?")} style={{ display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
+                    {DOW().map((lbl, d) => <button key={d} type="button" aria-pressed={days.includes(d)} aria-label={DOW_LONG()[d]} onClick={() => flip(d)} style={{ ...chip(days.includes(d)), width:36, padding:0 }}>{lbl}</button>)}
+                </div>}
+                <div style={{ display:"grid", gap:4 }}>
+                    <div role="group" aria-label={L("Fleur", "Flower")} style={{ display:"flex", gap:4, flexWrap:"wrap" }}>
+                        {FLOWERS().map((name, i) => <button key={name} type="button" aria-pressed={look.flower === i} aria-label={name} title={name} onClick={() => setLook(l => ({ ...l, flower:i }))} style={pick(look.flower === i)}><Flower kind={i} color={PETALS[look.petal]} /></button>)}
+                    </div>
+                    <div role="group" aria-label={L("Couleur", "Colour")} style={{ display:"flex", gap:4, flexWrap:"wrap" }}>
+                        {PETALS.map((c, i) => <button key={c} type="button" aria-pressed={look.petal === i} aria-label={petalName(i)} title={petalName(i)} onClick={() => setLook(l => ({ ...l, petal:i }))} style={pick(look.petal === i)}><span style={{ width:24, height:24, borderRadius:"50%", background:c }} /></button>)}
+                    </div>
+                    {habit && info.level < 3 && <p style={{ margin:"2px 0 0", fontSize:12 }}>{L("Tu verras sa couleur dès le bouton, sa fleur ensuite.", "Its colour shows from the bud, its flower after that.")}</p>}
+                </div>
+                <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+                    <button type="submit" disabled={!text.trim()} style={{ ...chip(true), minHeight:42, padding:"0 22px", border:"none", opacity: text.trim() ? 1 : 0.5 }}>{habit ? L("Enregistrer", "Save") : L("Planter", "Plant")}</button>
+                    {habit && <button type="button" onClick={onRemove} style={{ marginLeft:"auto", border:"none", background:"none", color:"#b23a48", fontSize:13, cursor:"pointer", padding:"10px 4px" }}>{L("Déterrer", "Dig up")}</button>}
+                </div>
+            </form>
+        </PaperSheet>
     );
 }
 
 export function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habitsData, weekKey, selectedDay, weeklyHabits, dailyHabits, onAddWeekly, onRemoveWeekly, onUpdateWeekly, onReorderWeekly, onAddDaily, onRemoveDaily, onUpdateDaily, onReorderDaily, s, t }) {
-    const wPct = weeklyHabits.length===0?0:Math.round(weekDone.length/weeklyHabits.length*100);
-    // supplements are daily habits too, but get their own card under the weekly ones
-    const dailyRows = dailyHabits.map((h, i) => ({ h, i }));   // i = place in the full list, needed to reorder
-    const suppRows = dailyRows.filter(x => x.h.supp), plainRows = dailyRows.filter(x => !x.h.supp);
-    const suppToday = suppRows.filter(x => habitOnDay(x.h, selectedDay));
-    const suppDone = suppToday.filter(x => dayDone.includes(x.h.id)).length;
-    const dayRow = ({ h, i }) => <HabitRow key={h.id} habit={h} idx={i} done={dayDone.includes(h.id)} streak={computeDayStreak(h.id,habitsData,selectedDay,h)} schedulable offDay={!habitOnDay(h,selectedDay)} onToggle={onToggleDay} onRemove={onRemoveDaily} onUpdate={onUpdateDaily} onReorder={onReorderDaily} t={t} />;
-    const todays = dailyHabits.filter(h => !h.supp && habitOnDay(h, selectedDay));
-    const todayDone = dayDone.filter(id => todays.some(h => h.id === id));
-    const dPct = todays.length===0 ?0:Math.round(todayDone.length/todays.length*100);
-    const wc=pc(wPct,t), dc=pc(dPct,t);
-    const dayLabel = localDate(selectedDay).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"short",day:"numeric",month:"short"});
+    const [sheet, setSheet] = useState(null);
+    const kindOf = kind => (kind === "week" ? "week" : "day");
+    const ticks = (h, kind) => ticksOf(h.id, kind === "week" ? habitsData?.weeks : habitsData?.days);
+    const streak = (h, kind) => kind === "week" ? computeWeekStreak(h.id, habitsData, weekKey) : computeDayStreak(h.id, habitsData, selectedDay, h);
 
-    const [wText, setWText] = useState("");
-    const [wIcon, setWIcon] = useState("⭐");
-    const [dText, setDText] = useState("");
-    const [dIcon, setDIcon] = useState("⭐");
-    const [sText, setSText] = useState("");
-    const [sIcon, setSIcon] = useState("💊");
+    // supplements are daily habits too, with their own bed; `idx` = place in the full list, needed to reorder
+    const daily = dailyHabits.map((h, idx) => ({ h, idx }));
+    const plain = daily.filter(x => !x.h.supp), supps = daily.filter(x => x.h.supp);
+    const weekly = weeklyHabits.map((h, idx) => ({ h, idx }));
+
+    const cells = (list, kind) => list.map(({ h, idx }) => {
+        const isWeek = kind === "week";
+        return <PlantCell key={h.id} habit={h} idx={idx} kind={kindOf(kind)} done={(isWeek ? weekDone : dayDone).includes(h.id)} off={!isWeek && !habitOnDay(h, selectedDay)}
+                          ticks={ticks(h, kind)} streak={streak(h, kind)} onToggle={isWeek ? onToggleWeek : onToggleDay} onOpen={habit => setSheet({ kind, habit })} onReorder={isWeek ? onReorderWeekly : onReorderDaily} />;
+    });
+    const count = list => { const due = list.filter(x => habitOnDay(x.h, selectedDay)); return due.length ? `${due.filter(x => dayDone.includes(x.h.id)).length}/${due.length}` : ""; };
+    const day = localDate(selectedDay).toLocaleDateString(_LANG==="fr" ? "fr-FR" : "en-US", { weekday:"long", day:"numeric", month:"long" });
+
+    const save = (kind, patch) => {
+        const { habit } = sheet;
+        if (habit) (sheet.kind === "week" ? onUpdateWeekly : onUpdateDaily)(habit.id, patch);
+        else if (kind === "week") onAddWeekly(patch.text, patch.icon, { flower:patch.flower, petal:patch.petal });
+        else onAddDaily(patch.text, patch.icon, { days:patch.days, supp:patch.supp, flower:patch.flower, petal:patch.petal });
+        setSheet(null);
+    };
+    const info = sheet?.habit && (() => { const n = ticks(sheet.habit, sheet.kind), k = kindOf(sheet.kind); return { ticks:n, kind:k, level:levelOf(n, k), next:toNext(n, k), streak:streak(sheet.habit, sheet.kind) }; })();
 
     return (
-        <div className="fi" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:22 }}>
-            <div>
-                <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))", gap:10, marginBottom:16 }}>
-                    <StatCard label={tr("this_week_stat")} value={`${weekDone.length}/${weeklyHabits.length}`} color={t.isDark===false?"#4338ca":"#818cf8"} delay={0}    t={t} />
-                    <StatCard label={tr("success_rate")}       value={`${wPct}%`}                                  color={wc}      delay={0.05} t={t} />
-                </div>
-                <div className="gc" style={s.card}>
-                    <div style={s.cardHead}>
-                        <span style={s.cardTitle}>{tr("weekly_habits_title")}</span>
-                    </div>
-                    <div style={{ padding:"10px 12px" }}>
-                        {weeklyHabits.length===0
-                            ? (<div style={{ textAlign:"center", color:t.textTiny, padding:"32px 12px", fontSize:13, border:`1px dashed ${t.divider}`, borderRadius:12, fontStyle:"italic" }}>🗓 {tr("habits_empty_weekly")}</div>)
-                            : weeklyHabits.map((h,i)=><HabitRow key={h.id} habit={h} idx={i} done={weekDone.includes(h.id)} streak={computeWeekStreak(h.id,habitsData,weekKey)} onToggle={onToggleWeek} onRemove={onRemoveWeekly} onUpdate={onUpdateWeekly} onReorder={onReorderWeekly} t={t} />)
-                        }
-                    </div>
-                    <AddHabitRow text={wText} setText={setWText} icon={wIcon} setIcon={setWIcon} onAdd={onAddWeekly} divider={t.divider} s={s} />
-                    <div style={{ padding:"10px 16px", borderTop:`1px solid ${t.divider}` }}>
-                        <ProgressBar pct={wPct} color={wc} t={t} />
-                    </div>
-                </div>
-                <div className="gc" style={{ ...s.card, marginTop:16 }}>
-                    <div style={{ ...s.cardHead, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-                        <span style={s.cardTitle}>💊 {_LANG==="fr" ? "Compléments" : "Supplements"}</span>
-                        {suppToday.length > 0 && <span style={{ fontSize:12, color:t.textSub }}>{dayLabel} · {suppDone}/{suppToday.length}</span>}
-                    </div>
-                    <div style={{ padding:"10px 12px" }}>
-                        {suppRows.length === 0
-                            ? <div style={{ textAlign:"center", color:t.textSub, padding:"20px 12px", fontSize:13, border:`1px dashed ${t.divider}`, borderRadius:12 }}>{_LANG==="fr" ? "Ajoute un complément ici, ou clique sur 💊 à côté d'une habitude quotidienne." : "Add a supplement here, or click 💊 next to a daily habit."}</div>
-                            : suppRows.map(dayRow)}
-                    </div>
-                    <AddHabitRow text={sText} setText={setSText} icon={sIcon === "⭐" ? "💊" : sIcon} setIcon={setSIcon} onAdd={(text, icon) => onAddDaily(text, icon === "⭐" ? "💊" : icon, { supp:true })} placeholder={_LANG==="fr" ? "Vitamine D, magnésium…" : "Vitamin D, magnesium…"} divider={t.divider} s={s} />
-                </div>
+        <>
+            <div className="fi" style={{ display:"grid", gap:16 }}>
+                <Bed title={L("Le jardin", "The garden")} accent={L("du jour", "of the day")} right={[day, count(plain)].filter(Boolean).join(" · ")} plantLabel={L("Planter", "Plant")} onPlant={() => setSheet({ kind:"day" })} s={s} t={t}
+                     hint={L("Clique sur une plante pour la cocher : elle grandit. Un jour manqué ne lui fait rien.", "Click a plant to tick it: it grows. A missed day does it no harm.")}>{cells(plain, "day")}</Bed>
+                <Bed title={L("Le potager", "The patch")} accent={L("de la semaine", "of the week")} right={weekly.length ? `${weekDone.filter(id => weeklyHabits.some(h => h.id === id)).length}/${weekly.length}` : ""} plantLabel={L("Planter", "Plant")} onPlant={() => setSheet({ kind:"week" })} s={s} t={t} delay={80}>{cells(weekly, "week")}</Bed>
+                <Bed title={L("Les", "The")} accent={L("compléments", "supplements")} right={count(supps)} plantLabel={L("Ajouter", "Add")} onPlant={() => setSheet({ kind:"supp" })} s={s} t={t} delay={160}>{cells(supps, "supp")}</Bed>
             </div>
-            <div>
-                <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))", gap:10, marginBottom:16 }}>
-                    <StatCard label={dayLabel} value={`${todayDone.length}/${todays.length}`} color={catCol("sport",t)} delay={0.05} t={t} />
-                    <StatCard label={tr("success_rate")}  value={`${dPct}%`}                                color={dc}      delay={0.1}  t={t} />
-                </div>
-                <div className="gc" style={s.card}>
-                    <div style={s.cardHead}>
-                        <span style={s.cardTitle}>{tr("daily_habits_title")}</span>
-                    </div>
-                    <div style={{ padding:"10px 12px" }}>
-                        {plainRows.length===0
-                            ? (<div style={{ textAlign:"center", color:t.textTiny, padding:"32px 12px", fontSize:13, border:`1px dashed ${t.divider}`, borderRadius:12, fontStyle:"italic" }}>📅 {tr("habits_empty_daily")}</div>)
-                            : plainRows.map(dayRow)
-                        }
-                    </div>
-                    <AddHabitRow text={dText} setText={setDText} icon={dIcon} setIcon={setDIcon} onAdd={onAddDaily} divider={t.divider} s={s} />
-                    <div style={{ padding:"10px 16px", borderTop:`1px solid ${t.divider}` }}>
-                        <ProgressBar pct={dPct} color={dc} t={t} />
-                    </div>
-                </div>
-            </div>
-        </div>
+            {sheet && <HabitSheet sheet={sheet} info={info} onSave={save} onRemove={() => { (sheet.kind === "week" ? onRemoveWeekly : onRemoveDaily)(sheet.habit.id); setSheet(null); }} onClose={() => setSheet(null)} />}
+        </>
     );
 }

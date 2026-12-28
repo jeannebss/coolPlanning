@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { CardTitle, GlassCard } from "./DayExtras.jsx";
-import { L } from "../lib/i18n.js";
+import { L, _LANG } from "../lib/i18n.js";
+import { MOODS } from "../lib/journal.js";
+import { FONT_EM } from "../lib/theme.js";
+import { localDate } from "../lib/utils.js";
 
 // ── Small home cards: supplements ─────────────────────────────────────────────
 
@@ -42,6 +45,19 @@ export function SupplementsCard({ supps, hasAny, done, onToggle, onAdd, onManage
                 </>
             )}
             {hasAny && <button type="button" onClick={onManage} style={{ marginTop:10, border:"none", background:"none", padding:0, color:t.textSub, cursor:"pointer", fontSize:12 }}>{L("Gérer dans Habitudes →", "Manage in Habits →")}</button>}
+        </GlassCard>
+    );
+}
+
+// "A month ago…": an old page of the journal that comes back
+export function MemoryCard({ memory, onOpen, s, t, delay }) {
+    if (!memory) return null;
+    const mood = MOODS()[memory.mood];
+    return (
+        <GlassCard s={s} delay={delay} label={memory.label}>
+            <CardTitle main={memory.label} accent="…" right={localDate(memory.dk).toLocaleDateString(_LANG === "fr" ? "fr-FR" : "en-US", { weekday:"long", day:"numeric", month:"long" })} t={t} />
+            <blockquote style={{ margin:0, padding:"2px 0 2px 16px", borderLeft:`4px solid ${mood?.[2] || `rgb(${t.accMid})`}`, font:`italic 400 17px/1.5 ${FONT_EM}`, color:t.text, whiteSpace:"pre-wrap", overflowWrap:"anywhere", display:"-webkit-box", WebkitLineClamp:5, WebkitBoxOrient:"vertical", overflow:"hidden" }}>{memory.text}</blockquote>
+            <button type="button" onClick={() => onOpen(memory.dk)} style={{ marginTop:12, border:"none", background:"none", padding:0, color:`rgb(${t.accHi})`, cursor:"pointer", fontSize:13 }}>{L("Relire cette page →", "Read this page →")}</button>
         </GlassCard>
     );
 }

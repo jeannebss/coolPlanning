@@ -1,185 +1,26 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { CardTitle, GlassCard } from "./DayExtras.jsx";
+import { JournalBook } from "./JournalBook.jsx";
+import { YearPixels } from "./YearPixels.jsx";
 import { AliveList } from "./SoulCards.jsx";
 import { EmptyState, SectionHeader } from "./common.jsx";
 import { CAT_ICONS } from "../lib/categories.js";
-import { DAYS_FR, MONTHS_FR } from "../lib/constants.js";
-import { _LANG, tr } from "../lib/i18n.js";
-import { getTodayKey, pc } from "../lib/utils.js";
+import { L, _LANG, tr } from "../lib/i18n.js";
+import { getTodayKey, localDate, pc } from "../lib/utils.js";
 
-// ── HistoryCalendar ───────────────────────────────────────────────────────────
+// The few words around what was searched
+const excerpt = (text, q) => { const one = text.replace(/\s+/g, " "), i = Math.max(0, one.toLowerCase().indexOf(q) - 30); return (i ? "…" : "") + one.slice(i, i + 160); };
 
-function HistoryCalendar({ data, t, s }) {
-    const now = new Date();
-    const [year,  setYear]  = useState(now.getFullYear());
-    const [month, setMonth] = useState(now.getMonth());
-    const [selDk, setSelDk] = useState(null);
-    const todayKey = getTodayKey();
+// ── HistoryView: the journal book, the year in pixels, then the logs ──────────
 
-    const daysInMonth = new Date(year, month+1, 0).getDate();
-    const startDow    = (new Date(year, month, 1).getDay()+6)%7; // Mon=0
-
-    const prevM = () => { if (month===0){setMonth(11);setYear(y=>y-1);}else setMonth(m=>m-1); setSelDk(null); };
-    const nextM = () => {
-        if (year===now.getFullYear()&&month===now.getMonth()) return;
-        if (month===11){setMonth(0);setYear(y=>y+1);}else setMonth(m=>m+1);
-        setSelDk(null);
-    };
-    const canNext = !(year===now.getFullYear()&&month===now.getMonth());
-
-    const MOOD_EM  = ["","😫","🙁","😐","🙂","😄"];
-
-    const cells = [];
-    for (let i=0;i<startDow;i++) cells.push(null);
-    for (let d=1;d<=daysInMonth;d++) {
-        const dk = `${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
-        const hasJ   = !!(data.journal?.[dk]?.trim());
-        const goals  = data.days?.[dk]?.goals||[];
-        const done   = goals.filter(g=>g.done).length;
-        const mood   = data.moods?.[dk]||0;
-        const future = dk > todayKey;
-        cells.push({ d, dk, hasJ, total:goals.length, done, mood, future });
-    }
-
-    const selData = selDk ? { journal:data.journal?.[selDk]||"", goals:data.days?.[selDk]?.goals||[], mood:data.moods?.[selDk]||0 } : null;
-
-    return (
-        <div>
-            {/* Month nav */}
-            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:12 }}>
-                <button onClick={prevM} style={{ ...s.iconBtn, border:`1px solid ${t.inpBdr}` }}>◀</button>
-                <span style={{ fontSize:14, fontWeight:700, color:t.text }}>{MONTHS_FR[month]} {year}</span>
-                <button onClick={nextM} disabled={!canNext} style={{ ...s.iconBtn, border:`1px solid ${t.inpBdr}`, opacity:canNext?1:0.3 }}>▶</button>
-            </div>
-
-            {/* Day-of-week headers */}
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:2, marginBottom:2 }}>
-                {DAYS_FR.map(d=>(
-                    <div key={d} style={{ textAlign:"center", fontSize:9, color:t.textTiny, fontWeight:700, padding:"3px 0", textTransform:"uppercase" }}>{d.slice(0,2)}</div>
-                ))}
-            </div>
-
-            {/* Grid */}
-            <div style={{ display:"grid", gridTemplateColumns:"repeat(7,1fr)", gap:2 }}>
-                {cells.map((cell,i) => {
-                    if (!cell) return <div key={`e${i}`} />;
-                    const { d, dk, hasJ, total, done, mood, future } = cell;
-                    const isSel   = selDk===dk, isToday=dk===todayKey;
-                    let dotCol = null;
-                    if (!future) {
-                        if (hasJ && total>0) dotCol="rgb(var(--acc))";
-                        else if (hasJ)       dotCol="#38bdf8";
-                        else if (total>0)    dotCol = done/total>=0.8?"#34d399":done/total>=0.5?"#f97316":"#f87171";
-                    }
-                    return (
-                        <button key={dk} onClick={()=>setSelDk(isSel?null:dk)}
-                                style={{ padding:"5px 2px", borderRadius:7, border:`1px solid ${isSel?"rgb(var(--acc))":isToday?"rgba(var(--acc),0.45)":"transparent"}`,
-                                    background:isSel?"rgba(var(--acc),0.15)":isToday?"rgba(var(--acc),0.07)":"transparent",
-                                    cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", gap:2, opacity:future?0.3:1 }}>
-                            <span style={{ fontSize:11, fontWeight:isToday?800:400, color:isToday?"rgb(var(--acc-hi))":t.text, lineHeight:1 }}>{d}</span>
-                            {dotCol && <div style={{ width:5, height:5, borderRadius:"50%", background:dotCol, flexShrink:0 }} />}
-                            {mood>0 && !future && <span style={{ fontSize:8, lineHeight:1 }}>{MOOD_EM[mood]}</span>}
-                        </button>
-                    );
-                })}
-            </div>
-
-            {/* Legend */}
-            <div style={{ display:"flex", gap:10, marginTop:8, flexWrap:"wrap" }}>
-                {[["rgb(var(--acc))",tr("legend_jt")],["#38bdf8",tr("legend_j")],["#34d399",tr("legend_80")],["#f97316",tr("legend_50")],["#f87171",tr("legend_u50")]].map(([col,lbl])=>(
-                    <div key={lbl} style={{ display:"flex", alignItems:"center", gap:3 }}>
-                        <div style={{ width:6, height:6, borderRadius:"50%", background:col, flexShrink:0 }} />
-                        <span style={{ fontSize:9, color:t.textDim }}>{lbl}</span>
-                    </div>
-                ))}
-            </div>
-
-            {/* Day detail panel */}
-            {selData && (
-                <div className="fu" style={{ marginTop:12, borderRadius:12, border:`1px solid rgba(var(--acc),0.3)`, overflow:"hidden" }}>
-                    <div style={{ padding:"9px 14px", background:"rgba(var(--acc),0.08)", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-            <span style={{ fontSize:12, fontWeight:700, color:"rgb(var(--acc-hi))" }}>
-              {new Date(selDk+"T12:00:00").toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
-            </span>
-                        {selData.mood>0 && <span style={{ fontSize:18 }}>{MOOD_EM[selData.mood]}</span>}
-                    </div>
-                    <div style={{ padding:"12px 14px", display:"flex", flexDirection:"column", gap:10 }}>
-                        {selData.journal && (
-                            <div>
-                                <div style={{ fontSize:10, fontWeight:700, color:"#38bdf8", marginBottom:4 }}>📝 Journal</div>
-                                <div style={{ fontSize:12, color:t.text, lineHeight:1.65, whiteSpace:"pre-wrap" }}>{selData.journal}</div>
-                            </div>
-                        )}
-                        {selData.goals.length>0 && (
-                            <div>
-                                <div style={{ fontSize:10, fontWeight:700, color:"#34d399", marginBottom:6 }}>✅ {tr("tasks_section").replace("✅ ","")} ({selData.goals.filter(g=>g.done).length}/{selData.goals.length})</div>
-                                <div style={{ display:"flex", flexDirection:"column", gap:3 }}>
-                                    {selData.goals.map(g=>(
-                                        <div key={g.id} style={{ display:"flex", alignItems:"center", gap:7 }}>
-                                            <span style={{ color:g.done?"#34d399":"#f87171", fontSize:10, minWidth:10 }}>{g.done?"✓":"○"}</span>
-                                            <span style={{ fontSize:12 }}>{CAT_ICONS[g.cat]||"•"}</span>
-                                            <span style={{ fontSize:12, color:g.done?t.textSub:t.text, textDecoration:g.done?"line-through":"none", opacity:g.done?0.7:1 }}>{g.text}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                        {!selData.journal && !selData.goals.length && (
-                            <div style={{ textAlign:"center", color:t.textTiny, fontSize:12, padding:"6px 0" }}>{tr("no_data_day")}</div>
-                        )}
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-}
-
-// ── JournalHistoryEntry ───────────────────────────────────────────────────────
-
-function JournalHistoryEntry({ dk, tx, isOpen, onToggle, onSave, t, s }) {
-    const [draft, setDraft] = useState(tx);
-    const [editing, setEditing] = useState(false);
-    useEffect(() => { setDraft(tx); }, [tx]);
-    return (
-        <div style={{ borderRadius:10, border:`1px solid ${editing?"rgb(var(--acc))":t.cardBdr}`, transition:"border-color 0.2s" }}>
-            <div style={{ display:"flex", alignItems:"center", padding:"8px 14px", background:t.progressBg, borderRadius: isOpen ? "10px 10px 0 0" : 10 }}>
-                <button onClick={onToggle} style={{ flex:1, display:"flex", justifyContent:"space-between", alignItems:"center", background:"none", border:"none", cursor:"pointer", padding:0 }}>
-          <span style={{ fontSize:12, fontWeight:600, color:t.textSub }}>
-            {new Date(dk+"T12:00:00").toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}
-          </span>
-                    <span style={{ fontSize:10, color:t.textDim }}>{isOpen ? "▲" : "▼"}</span>
-                </button>
-                {isOpen && !editing && (
-                    <button onClick={e=>{e.stopPropagation();setEditing(true);}} style={{ marginLeft:8, background:"none", border:"none", cursor:"pointer", fontSize:13, color:t.textDim, padding:"2px 4px" }} title={tr("edit_lbl")}>✏️</button>
-                )}
-            </div>
-            {isOpen && (
-                <div style={{ padding:"10px 14px" }}>
-                    {editing ? (
-                        <>
-              <textarea
-                  autoFocus
-                  value={draft}
-                  onChange={e=>setDraft(e.target.value)}
-                  style={{ ...s.input, width:"100%", minHeight:120, fontSize:13, lineHeight:1.65, resize:"vertical", padding:"10px 12px", boxSizing:"border-box" }}
-              />
-                            <div style={{ display:"flex", gap:8, marginTop:8, justifyContent:"flex-end" }}>
-                                <button onClick={()=>{setDraft(tx);setEditing(false);}} style={{ padding:"5px 14px", borderRadius:8, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:12, cursor:"pointer" }}>{tr("cancel")}</button>
-                                <button onClick={()=>{onSave(draft);setEditing(false);}} style={{ padding:"5px 14px", borderRadius:8, border:"1px solid rgba(var(--acc),0.5)", background:"rgba(var(--acc),0.15)", color:"rgb(var(--acc-hi))", fontSize:12, fontWeight:700, cursor:"pointer" }}>{tr("save_lbl")}</button>
-                            </div>
-                        </>
-                    ) : (
-                        <div style={{ fontSize:13, color:t.text, lineHeight:1.65, whiteSpace:"pre-wrap", wordBreak:"break-word" }}>{draft}</div>
-                    )}
-                </div>
-            )}
-        </div>
-    );
-}
-
-export function HistoryView({ data, onDeletePomodoro, onJournalChange, onRemoveAlive, onDeleteGoal, s, t }) {
+export function HistoryView({ data, openDay, onDeletePomodoro, onJournalChange, onMood, onRemoveAlive, onDeleteGoal, s, t }) {
     const [query, setQuery] = useState("");
-    const [openSections, setOpenSections] = useState({ alive: true, journal: true, days: false, pomo: false });
+    const [openSections, setOpenSections] = useState({ alive: true, days: false, pomo: false });
     const [openItems, setOpenItems] = useState({});
+
+    const [page, setPage] = useState(openDay || getTodayKey());   // the day the book is open at
+    const book = useRef(null);
+    const openPage = dk => { setPage(dk); book.current?.closest("#main-content")?.scrollTo({ top:0, behavior:"smooth" }); };
 
     const q = query.trim().toLowerCase();
 
@@ -192,6 +33,8 @@ export function HistoryView({ data, onDeletePomodoro, onJournalChange, onRemoveA
         .filter(([dk, tx]) => !q || dk.includes(q) || tx.toLowerCase().includes(q))
         .sort(([a],[b]) => b.localeCompare(a));
 
+    const pageCount = Object.values(data.journal||{}).filter(x => x.trim()).length;
+
     // Day task history
     const dayEntries = Object.entries(data.days||{})
         .filter(([, dv]) => (dv.goals||[]).length > 0)
@@ -200,13 +43,17 @@ export function HistoryView({ data, onDeletePomodoro, onJournalChange, onRemoveA
 
     return (
         <div className="fi" style={{ display:"grid", gap:14 }}>
-            {/* Calendar */}
-            <div className="gc" style={s.card}>
-                <div style={s.cardHead}><span style={s.cardTitle}>{tr("calendar_title")}</span></div>
-                <div style={{ padding:"14px 16px" }}>
-                    <HistoryCalendar data={data} t={t} s={s} />
-                </div>
+            <div ref={book}>
+                <GlassCard s={s} label={L("Mon journal","My journal")}>
+                    <CardTitle main={L("Mon","My")} accent={L("journal","journal")} right={`${pageCount} ${pageCount>1?L("pages écrites","pages written"):L("page écrite","page written")}`} t={t} />
+                    <JournalBook data={data} at={page} onAt={setPage} onText={onJournalChange} onMood={onMood} t={t} />
+                </GlassCard>
             </div>
+
+            <GlassCard s={s} delay={80} label={L("Ton année en pixels","Your year in pixels")}>
+                <CardTitle main={L("Ton année","Your year")} accent={L("en pixels","in pixels")} t={t} />
+                <YearPixels data={data} onOpen={openPage} onMood={onMood} t={t} />
+            </GlassCard>
 
             {/* Search bar */}
             <div style={{ position:"relative" }}>
@@ -222,26 +69,23 @@ export function HistoryView({ data, onDeletePomodoro, onJournalChange, onRemoveA
                 )}
             </div>
 
+            {q && (
+                <div className="gc" style={{ ...s.card, padding:"8px" }}>
+                    {journalEntries.length === 0
+                        ? <EmptyState t={t} padding={16} fontSize={13}>{tr("no_entries_q")}</EmptyState>
+                        : journalEntries.slice(0,20).map(([dk, tx]) => (
+                            <button key={dk} type="button" className="ir" onClick={()=>openPage(dk)} style={{ display:"flex", gap:14, width:"100%", padding:"10px 12px", border:"none", background:"transparent", color:t.text, fontSize:13, textAlign:"left", cursor:"pointer" }}>
+                                <span style={{ minWidth:96, color:t.textSub }}>{localDate(dk).toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{ day:"numeric", month:"short", year:"numeric" })}</span>
+                                <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{excerpt(tx, q)}</span>
+                            </button>
+                        ))}
+                </div>
+            )}
+
             {/* Things that made me feel alive */}
             <div className="gc" style={s.card}>
                 <SectionHeader label={_LANG==="fr" ? "✦ Ce qui m'a fait me sentir vivante" : "✦ Things that made me feel alive"} count={String((data.alive||[]).length)} open={openSections.alive} onToggle={() => toggleSection("alive")} t={t} />
                 {openSections.alive && <div style={{ padding:"10px 14px" }}><AliveList moments={data.alive||[]} query={q} onRemove={onRemoveAlive} t={t} /></div>}
-            </div>
-
-            {/* Journal section */}
-            <div className="gc" style={s.card}>
-                <SectionHeader label={tr("journal_section")} count={`${journalEntries.length} ${journalEntries.length!==1?tr("entry_pl"):tr("entry_sg")}`} open={openSections.journal} onToggle={() => toggleSection("journal")} t={t} />
-                {openSections.journal && (
-                    <div style={{ padding:"10px 14px", display:"flex", flexDirection:"column", gap:8 }}>
-                        {journalEntries.length === 0
-                            ? <EmptyState t={t} padding={24} fontSize={12}>{q?tr("no_entries_q"):tr("no_entries")}</EmptyState>
-                            : journalEntries.map(([dk, tx]) => {
-                                const isOpen = openItems["j_"+dk] !== false;
-                                return <JournalHistoryEntry key={dk} dk={dk} tx={tx} isOpen={isOpen} onToggle={()=>toggleItem("j_"+dk)} onSave={txt=>onJournalChange(dk,txt)} t={t} s={s} />;
-                            })
-                        }
-                    </div>
-                )}
             </div>
 
             {/* Day tasks section */}

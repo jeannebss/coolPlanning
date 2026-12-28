@@ -1,13 +1,14 @@
 import { useState } from "react";
+import { ProjectLine } from "./ProjectLine.jsx";
 import { COURSE_COLORS } from "../lib/constants.js";
-import { _LANG, tr } from "../lib/i18n.js";
+import { L, _LANG, tr } from "../lib/i18n.js";
+import { focusLabel } from "../lib/projects.js";
 import { getTodayKey, uid } from "../lib/utils.js";
 
 // ── ProjectsView ──────────────────────────────────────────────────────────────
 
-export function ProjectsView({ projects, data, onAddProject, onUpdateProject, onDeleteProject, s, t }) {
+export function ProjectsView({ projects, data, onAddStep, onCheckStep, onAddProject, onUpdateProject, onDeleteProject, s, t }) {
     const [showAdd,  setShowAdd]  = useState(false);
-    const [selId,    setSelId]    = useState(null);
     const [editProj, setEditProj] = useState(null);
     const [pName,setPName]=useState(""); const [pColor,setPColor]=useState(COURSE_COLORS[0]);
     const [pEmoji,setPEmoji]=useState("📁"); const [pDeadline,setPDL]=useState(""); const [pDesc,setPDesc]=useState("");
@@ -41,6 +42,7 @@ export function ProjectsView({ projects, data, onAddProject, onUpdateProject, on
     };
 
     return (
+        <>
         <div className="fi">
             <div style={{ display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18 }}>
                 <div style={{ fontSize:13,color:t.textDim }}>{active.length} {active.length!==1?tr("proj_active_pl"):tr("proj_active_sg")}</div>
@@ -55,21 +57,20 @@ export function ProjectsView({ projects, data, onAddProject, onUpdateProject, on
                 </div>
             )}
 
-            <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:16 }}>
+            <div style={{ display:"grid",gap:18 }}>
                 {active.map(proj=>{
                     const tasks=getLinked(proj.id), done=tasks.filter(t2=>t2.done).length;
-                    const p=tasks.length?Math.round(done/tasks.length*100):0;
                     const ddiff=proj.deadline?Math.round((new Date(proj.deadline+"T12:00:00")-new Date(today+"T12:00:00"))/86400000):null;
-                    const isExp=selId===proj.id;
+                    const focus=tasks.reduce((n,x)=>n+(x.pomodoroMins||0),0);
                     return (
-                        <div key={proj.id} className="gc" style={{ ...s.card,overflow:"hidden",border:`1px solid ${isExp?proj.color+"55":t.cardBdr}` }}>
+                        <div key={proj.id} className="gc" style={{ ...s.card,overflow:"hidden",border:`1px solid ${t.cardBdr}` }}>
                             <div style={{ height:4,background:proj.color }}/>
-                            <div style={{ padding:"14px 16px" }}>
+                            <div style={{ padding:"18px 22px 20px" }}>
                                 <div style={{ display:"flex",alignItems:"flex-start",gap:10,marginBottom:8 }}>
                                     <span style={{ fontSize:24 }}>{proj.emoji}</span>
                                     <div style={{ flex:1,minWidth:0 }}>
-                                        <div style={{ fontSize:14,fontWeight:700,color:t.text,marginBottom:2 }}>{proj.name}</div>
-                                        {proj.description&&<div style={{ fontSize:11,color:t.textDim,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{proj.description}</div>}
+                                        <div style={{ fontSize:18,fontWeight:600,color:t.text,marginBottom:2 }}>{proj.name}</div>
+                                        {proj.description&&<div style={{ fontSize:13,color:t.textSub,overflowWrap:"anywhere" }}>{proj.description}</div>}
                                     </div>
                                     <div style={{ display:"flex",gap:2,flexShrink:0 }}>
                                         <button onClick={()=>openAdd(proj)} style={{ background:"none",border:"none",cursor:"pointer",fontSize:13,color:t.textSub,padding:"2px 4px",opacity:0.5,transition:"opacity 0.15s" }} onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.5"}>✏️</button>
@@ -82,24 +83,9 @@ export function ProjectsView({ projects, data, onAddProject, onUpdateProject, on
                                     </div>
                                 )}
                                 <div style={{ display:"flex",alignItems:"center",gap:8,marginBottom:8 }}>
-                                    <div style={{ flex:1,height:6,borderRadius:3,background:t.progressBg,overflow:"hidden" }}><div className="pb" style={{ height:"100%",width:`${p}%`,background:proj.color,borderRadius:3 }}/></div>
-                                    <span style={{ fontSize:11,color:t.textDim,whiteSpace:"nowrap" }}>{done}/{tasks.length} {tasks.length!==1?tr("proj_tasks"):tr("proj_task")}</span>
+                                    <span style={{ fontSize:13,color:t.textSub,whiteSpace:"nowrap" }}>{done}/{tasks.length} {tasks.length!==1?L("étapes","steps"):L("étape","step")}{focus>0&&<> · ⏱ {L(`${focusLabel(focus)} de focus`,`${focusLabel(focus)} of focus`)}</>}</span>
                                 </div>
-                                <button onClick={()=>setSelId(isExp?null:proj.id)} style={{ width:"100%",padding:"5px",borderRadius:8,border:`1px solid ${t.cardBdr}`,background:"transparent",color:t.textDim,fontSize:11,cursor:"pointer" }}>
-                                    {isExp?tr("proj_hide"):`${tr("proj_show")} ${tasks.length} ${tasks.length!==1?tr("proj_tasks"):tr("proj_task")}`}
-                                </button>
-                                {isExp&&(
-                                    <div style={{ marginTop:8,display:"flex",flexDirection:"column",gap:4 }}>
-                                        {!tasks.length&&<div style={{ fontSize:11,color:t.textTiny,textAlign:"center",padding:"10px 0" }}>{tr("link_tasks_hint")}</div>}
-                                        {tasks.map(task=>(
-                                            <div key={task.id} style={{ display:"flex",alignItems:"center",gap:8,padding:"5px 8px",borderRadius:7,background:task.done?t.tagDone:t.card,border:`1px solid ${task.done?t.tagDoneBdr:t.cardBdr}` }}>
-                                                <span style={{ fontSize:11,color:task.done?"#34d399":t.textDim }}>{task.done?"✓":"○"}</span>
-                                                <span style={{ flex:1,fontSize:11,color:task.done?t.textDim:t.text,textDecoration:task.done?"line-through":"none",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap" }}>{task.text}</span>
-                                                {task.sourceKey&&<span style={{ fontSize:9,color:t.textTiny }}>{task.sourceKey}</span>}
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
+                                <ProjectLine project={proj} tasks={tasks} onAdd={(text,dk)=>onAddStep(proj.id,text,dk)} onCheck={onCheckStep} s={s} t={t} />
                             </div>
                         </div>
                     );
@@ -123,6 +109,7 @@ export function ProjectsView({ projects, data, onAddProject, onUpdateProject, on
                 </div>
             )}
 
+        </div>
             {showAdd&&(
                 <div onClick={e=>{ if(e.target===e.currentTarget){ setShowAdd(false); setEditProj(null); } }} style={{ position:"fixed",inset:0,zIndex:998,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",padding:20 }}>
                     <div style={{ width:"100%",maxWidth:440,background:t.glass,border:`1px solid ${t.glassBdr}`,borderRadius:18,backdropFilter:"blur(24px)",WebkitBackdropFilter:"blur(24px)",boxShadow:"0 24px 80px rgba(0,0,0,0.5)",overflow:"hidden" }}>
@@ -146,6 +133,6 @@ export function ProjectsView({ projects, data, onAddProject, onUpdateProject, on
                     </div>
                 </div>
             )}
-        </div>
+        </>
     );
 }

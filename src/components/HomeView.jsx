@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { CardTitle, DayHero, GlassCard, SleepCard, StarsCard, WaterCard } from "./DayExtras.jsx";
+import { CardTitle, DayHero, GlassCard, SleepCard, WaterCard } from "./DayExtras.jsx";
 import { AliveCard, RemindersCard } from "./SoulCards.jsx";
 import { CapCard } from "./GoalsView.jsx";
 import { ReadingCard } from "./BooksView.jsx";
-import { SupplementsCard } from "./HomeCards.jsx";
+import { MemoryCard, SupplementsCard } from "./HomeCards.jsx";
 import { eventsOn } from "../lib/agenda.js";
 import { catCol } from "../lib/categories.js";
 import { L } from "../lib/i18n.js";
+import { memoryOf } from "../lib/journal.js";
 
 // ── HomeView: the main page — what matters today, at a glance ─────────────────
 // Detailed planning (stats, filters, timeline, journal…) lives in the Week tab.
@@ -128,7 +129,7 @@ export function HomeView({ h, s, t }) {
                     <TodayCard events={eventsOn(h.events, h.dayKey)} sessions={h.sessions} onOpenDay={h.onOpenDay} goals={h.goals} soft={h.soft} onToggleSoft={h.onToggleSoft} onCheck={h.onCheck} onStart={h.onStart} onPostpone={h.onPostpone} onAdd={h.onAddGoal} onAddMe={h.onAddMe} onMoveRest={h.onMoveRest} onPlan={h.onPlan} s={s} t={t} delay={200} />
                     <RemindersCard reminders={h.reminders} themes={h.monthThemes} onReminders={h.onReminders} onTheme={h.onMonthTheme} s={s} t={t} delay={420} />
                     <WaterCard water={h.water} goal={h.waterGoal} onAdd={h.onWater} s={s} t={t} delay={370} />
-                    <StarsCard data={h.data} dayKey={h.dayKey} todayKey={h.dayKey} onPickDay={h.onPickDay} s={s} t={t} delay={420} />
+                    <MemoryCard memory={memoryOf(h.data, h.dayKey)} onOpen={h.onOpenPage} s={s} t={t} delay={420} />
                 </div>
                 <div style={{ display:"grid", gap:16 }}>
                     <ReadingCard books={h.books} current={h.currentBook} today={h.pagesToday} goal={h.pagesGoal} onPages={h.onPages} onOpen={h.onOpenBooks} s={s} t={t} delay={290} />

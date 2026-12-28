@@ -172,6 +172,20 @@ export const makeCSS = () => `
   .film-pan { animation: filmPan 9s ease-out both; }
   .film-up { animation: filmUp .8s cubic-bezier(.2,.8,.2,1) .15s both; }
   .film-bar { animation: filmBar 5.5s linear both; }
+  @keyframes plantPop { 0% { transform:scale(.86,.8); } 55% { transform:scale(1.05,1.1) rotate(2deg); } 100% { transform:none; } }
+  .plant-pop { animation: plantPop .6s cubic-bezier(.2,.9,.3,1.1) both; }
+  .plant svg { transition:transform .35s; transform-origin:50% 100%; }
+  .plant:hover svg { transform:rotate(2deg) scale(1.03); }
+  .plant-more { opacity:.55; transition:opacity .2s; }
+  li:hover > .plant-more, .plant-more:focus-visible { opacity:1; }
+  .poster { transition:transform .25s, box-shadow .25s; }
+  .poster:hover { transform:translateY(-6px) rotate(-.6deg); }
+  .poster-tools { opacity:0; transition:opacity .2s; }
+  li:hover > .poster-tools, .poster-tools:focus-within { opacity:1; }
+  .mv-day:hover { background:#fcefea!important; }
+  @keyframes stubTear { 0% { transform:none; } 40% { transform:rotate(9deg) translate(6px,4px); } 100% { transform:none; } }
+  .stub-tear { animation: stubTear .55s cubic-bezier(.3,.8,.3,1); transform-origin:0 0; }
+  .px { transition:transform .15s; } .px:hover { transform:scale(1.35); z-index:2; }
   .vb-card { transition: transform .25s; }
   .vb-card:hover { transform: translateY(-5px); }
   @keyframes nowPulse { 0%,100% { box-shadow:0 0 0 0 rgba(214,69,95,0.45); } 50% { box-shadow:0 0 0 5px rgba(214,69,95,0); } }

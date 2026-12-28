@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PaperSheet } from "./PaperSheet.jsx";
 import { addDaysKey, dowOf } from "../lib/agenda.js";
 import { CATEGORIES, PRIORITIES, catCol, catIcon, catLabelOf, defaultCatId } from "../lib/categories.js";
 import { DAYS_FR } from "../lib/constants.js";
@@ -72,26 +73,13 @@ function AddLine({ onAdd, s, t }) {
     );
 }
 
-function Sheet({ label, onClose, background, width = 480, children }) {
-    return (
-        <div role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={el => { if (el && !el.contains(document.activeElement)) el.focus(); }}
-             onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
-             style={{ position:"fixed", inset:0, zIndex:998, background:"rgba(10,2,6,0.6)", display:"grid", placeItems:"center", padding:20, outline:"none" }}>
-            <div className="note-open" style={{ position:"relative", width:"100%", maxWidth:width, maxHeight:"calc(100vh - 60px)", overflowY:"auto", boxSizing:"border-box", padding:"30px 26px 22px", borderRadius:5, background, color:INK, boxShadow:"0 40px 80px -30px #000" }}>
-                <button type="button" onClick={onClose} aria-label={L("Fermer", "Close")} style={{ position:"absolute", top:10, right:10, width:34, height:34, border:"none", borderRadius:"50%", background:"none", color:INK, fontSize:15, cursor:"pointer" }}>✕</button>
-                {children}
-            </div>
-        </div>
-    );
-}
-
 function NoteEditor({ item, projects, onUpdate, onSchedule, onRemove, onClose }) {
     const [text, setText] = useState(item.text);
     const save = () => { if (text.trim() && text.trim() !== item.text) onUpdate(item.id, { text:text.trim() }); };
     const field = { padding:"8px 10px", borderRadius:8, border:"1px solid rgba(74,24,48,0.35)", background:"rgba(255,255,255,0.55)", color:INK, fontSize:13, colorScheme:"light", fontFamily:"inherit" };
     const row = { display:"flex", gap:6, flexWrap:"wrap", alignItems:"center" };
     return (
-        <Sheet label={item.text} background={paper(item.cat)} onClose={() => { save(); onClose(); }}>
+        <PaperSheet label={item.text} background={paper(item.cat)} onClose={() => { save(); onClose(); }}>
             <div style={{ display:"grid", gap:16 }}>
                 <textarea value={text} onChange={e => setText(e.target.value)} onBlur={save} rows={2} aria-label={L("Texte", "Text")}
                           onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); onClose(); } }}
@@ -112,7 +100,7 @@ function NoteEditor({ item, projects, onUpdate, onSchedule, onRemove, onClose })
                     <button type="button" onClick={() => { onRemove(item.id); onClose(); }} style={{ marginLeft:"auto", border:"none", background:"none", color:"#a3203f", fontSize:13, cursor:"pointer" }}>{L("Jeter", "Throw away")}</button>
                 </div>
             </div>
-        </Sheet>
+        </PaperSheet>
     );
 }
 
@@ -197,17 +185,17 @@ export function TodoView({ items, done, projects = [], onAdd, onRemove, onUpdate
 
             {open && <NoteEditor key={open.id} item={open} projects={projects} onUpdate={onUpdate} onSchedule={onScheduleToDay} onRemove={onRemove} onClose={() => setOpenId(null)} />}
             {pick && (
-                <Sheet key={pick.id} label={L("Idée piochée", "Drawn idea")} background={paper(pick.cat)} width={420} onClose={() => setDrawn(null)}>
+                <PaperSheet key={pick.id} label={L("Idée piochée", "Drawn idea")} background={paper(pick.cat)} width={420} onClose={() => setDrawn(null)}>
                     <div style={{ fontSize:13, color:INK_SOFT }}>{L("Le bocal te propose", "The jar suggests")}</div>
                     <div style={{ fontFamily:FONT_EM, fontSize:30, lineHeight:1.2, margin:"10px 0 24px", overflowWrap:"anywhere" }}>{pick.text}</div>
                     <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
                         <button type="button" onClick={() => { onScheduleToDay(pick.id, getTodayKey()); setDrawn(null); }} style={{ ...chipOn(true), padding:"10px 16px", fontWeight:600 }}>{L("Je la fais aujourd'hui", "I'll do it today")}</button>
                         {items.length > 1 && <button type="button" onClick={draw} style={{ ...chipOn(false), padding:"10px 16px" }}>{L("En piocher une autre", "Draw another")}</button>}
                     </div>
-                </Sheet>
+                </PaperSheet>
             )}
             {showDone && (
-                <Sheet label={L("Fait", "Done")} background="#fff6f0" onClose={() => setShowDone(false)}>
+                <PaperSheet label={L("Fait", "Done")} background="#fff6f0" onClose={() => setShowDone(false)}>
                     <div style={{ fontFamily:FONT_EM, fontSize:26, marginBottom:12 }}>{L("Fait", "Done")} ✓</div>
                     {done.length === 0 ? <p style={{ margin:0, fontSize:14, color:INK_SOFT }}>{L("Coche une idée : son post-it viendra se ranger ici.", "Tick an idea: its note will land here.")}</p>
                         : done.map(x => (
@@ -219,7 +207,7 @@ export function TodoView({ items, done, projects = [], onAdd, onRemove, onUpdate
                                 <button type="button" onClick={() => onForget(x.id)} aria-label={L(`Supprimer ${x.text}`, `Delete ${x.text}`)} style={{ border:"none", background:"none", color:INK_SOFT, cursor:"pointer", padding:6 }}>✕</button>
                             </div>
                         ))}
-                </Sheet>
+                </PaperSheet>
             )}
         </div>
     );

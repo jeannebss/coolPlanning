@@ -12,6 +12,7 @@ import { NotedCard, StarCelebration } from "./components/DayExtras.jsx";
 import { GoalsView } from "./components/GoalsView.jsx";
 import { HabitsView } from "./components/HabitsView.jsx";
 import { HistoryView } from "./components/HistoryView.jsx";
+import { MoreMenu } from "./components/MoreMenu.jsx";
 import { MonthView } from "./components/MonthView.jsx";
 import { MoviesView } from "./components/MoviesView.jsx";
 import { NotesPanel } from "./components/NotesPanel.jsx";
@@ -27,6 +28,7 @@ import { WeekBook, WeekModeSwitch } from "./components/WeekBook.jsx";
 const TravelView = lazy(() => import("./components/TravelView.jsx").then(m => ({ default: m.TravelView })));
 import { addPages, currentBook, pagesOn } from "./lib/books.js";
 import { goalFromCap, syncStep } from "./lib/goals.js";
+import { hasPhotoRoom } from "./lib/yearFilm.js";
 import { WATER_GOAL, addDaysKey, dayPoints, dayShines } from "./lib/agenda.js";
 import { describeAction, parseQuickAdd } from "./lib/quickadd.js";
 import { BUDGET_CATS_DATA, CATEGORIES, DEFAULT_BUDGET_CATS, DEFAULT_TASK_CATS, PRIORITIES, applyBudgetCategories, applyTaskCategories, catLabelOf, defaultCatId } from "./lib/categories.js";
@@ -74,6 +76,7 @@ export default function App() {
     const [showDayPre,  setShowDayPre]  = useState(true);
     const [skin,        setSkin]        = useState(() => { try { return localStorage.getItem("skin") || "bordeaux"; } catch { return "bordeaux"; } });
     const [showTheme,   setShowTheme]   = useState(false);
+    const [showMore,    setShowMore]    = useState(false);
     const [noted,       setNoted]       = useState(null);   // { lines, prev } after a quick add
     const [cele,        setCele]        = useState(null);   // star count when today starts to shine
     const [undo,        setUndo]        = useState(null);
@@ -86,6 +89,7 @@ export default function App() {
     const [pomoOpen,    setPomoOpen]    = useState(false);
     const [openGoal,    setOpenGoal]    = useState(null);
     const [bilanSub,    setBilanSub]    = useState("history");
+    const [journalDay,  setJournalDay]  = useState(null);   // the journal page to open at
     const [sideClosed,  setSideClosed]  = useState(() => { try { return JSON.parse(localStorage.getItem("sideClosed") || "[]"); } catch { return []; } });
     const [budgetVisible, setBudgetVisible] = useState(false);
     const [showCats,    setShowCats]    = useState(false);
@@ -155,7 +159,7 @@ const hasDoingTask = useMemo(
     const commitData = nd => { const stamped = save(nd); dataRef.current = stamped; setData(stamped); };
     const setDayJournal = (dk,tx) => commitData({ ...dataRef.current, journal:{ ...dataRef.current.journal, [dk]:tx } });
     const getDayMood         = dk      => data.moods?.[dk] || 0;
-    const setDayMood         = (dk,v)  => persist({ ...data, moods:{ ...data.moods, [dk]:v } });
+    const setDayMood         = (dk,v)  => { const d = dataRef.current; persist({ ...d, moods:{ ...d.moods, [dk]:v } }); };
     const logPomodoro = (mins, linkedTaskId) => {
         const dk = getTodayKey();
         const d = dataRef.current;
@@ -208,12 +212,15 @@ const hasDoingTask = useMemo(
     };
     // ── Recipes ──
     const getRecipes    = ()        => data.recipes || [];
-    const addRecipe     = r         => persist({ ...data, recipes: [...getRecipes(), r] });
-    const updateRecipe  = (id,patch)=> persist({ ...data, recipes: getRecipes().map(r=>r.id===id?{...r,...patch}:r) });
+    const changeList    = (key, f) => { const d = dataRef.current; persist({ ...d, [key]:f(d[key] || []) }); };
+    const hasRoom       = photo => hasPhotoRoom({ data:dataRef.current, photo });
+    const addRecipe     = r         => changeList("recipes", list => [...list, r]);
+    const updateRecipe  = (id,patch)=> changeList("recipes", list => list.map(r=>r.id===id?{...r,...patch}:r));
     const deleteRecipe  = id        => removeWithUndo("recipes", id, r => r.name);
+    const changeMeals   = (dk,f)    => { const d = dataRef.current; persist({ ...d, meals:{ ...d.meals, [dk]:f(d.meals?.[dk] || []) } }); };
     const getMeals      = dk        => data.meals?.[dk] || [];
-    const addMeal       = (dk,entry)=> persist({ ...data, meals:{ ...data.meals, [dk]:[...getMeals(dk),entry] } });
-    const removeMeal    = (dk,id)   => persist({ ...data, meals:{ ...data.meals, [dk]:getMeals(dk).filter(m=>m.id!==id) } });
+    const addMeal       = (dk,entry)=> changeMeals(dk, list => [...list, entry]);
+    const removeMeal    = (dk,id)   => changeMeals(dk, list => list.filter(m=>m.id!==id));
     // ── Movies & Series ──
     const getMovies      = ()        => data.movies || [];
     const addMovie       = ({ title, type="movie", platform="", recommendedBy="" }) => { if (!title?.trim()) return; persist({ ...data, movies:[...getMovies(), { id:uid(), title:title.trim(), type, status:"towatch", done:false, platform, recommendedBy, addedAt:getTodayKey() }] }); };
@@ -227,7 +234,7 @@ const hasDoingTask = useMemo(
             startedAt: status==="watching" ? (m.startedAt || getTodayKey()) : status==="towatch" ? null : m.startedAt };
     }) });
     const reorderMovies  = (from,to) => { const arr=[...getMovies()]; const [item]=arr.splice(from,1); arr.splice(to,0,item); persist({ ...data, movies:arr }); };
-    const updateMovie    = (id,patch)=> persist({ ...data, movies: getMovies().map(m=>m.id===id?{...m,...patch}:m) });
+    const updateMovie    = (id,patch)=> changeList("movies", list => list.map(m=>m.id===id?{...m,...patch}:m));
     // ── Budget ──
     const getBudgetData       = ()          => data.budget || {};
     const getBudgetExpenses   = ()          => getBudgetData().expenses || [];
@@ -340,8 +347,8 @@ const hasDoingTask = useMemo(
 
     const getWeekReview      = wk      => data.weekReviews?.[wk] || { q1:"", q2:"", q3:"", q4:"" };
     const setWeekReview      = (wk,patch) => persist({ ...data, weekReviews:{ ...data.weekReviews, [wk]:{ ...getWeekReview(wk), ...patch } } });
-    const getMonthTasks   = ()      => data.months?.[monthKey]?.tasks || [];
-    const setMonthTasks   = tasks   => persist({ ...data, months:{ ...data.months, [monthKey]:{ ...data.months?.[monthKey], tasks } } });
+    const getMonthTasks   = mk      => dataRef.current.months?.[mk]?.tasks || [];
+    const setMonthTasks   = (mk,tasks) => { const d = dataRef.current; persist({ ...d, months:{ ...d.months, [mk]:{ ...d.months?.[mk], tasks } } }); };
     const getWeekHabits   = (wk=weekKey) => data.habits?.weeks?.[wk]?.done || [];
     const getDayHabits    = dk      => data.habits?.days?.[dk]?.done || [];
 
@@ -651,9 +658,9 @@ const hasDoingTask = useMemo(
     };
 
     // ── Month handlers ──
-    const addMonthTask    = text => { const ts=getMonthTasks(); if(!text.trim()||ts.length>=3) return; setMonthTasks([...ts,{id:uid(),text:text.trim(),done:false}]); };
-    const toggleMonthTask = id   => setMonthTasks(getMonthTasks().map(t=>t.id===id?{...t,done:!t.done}:t));
-    const removeMonthTask = id   => setMonthTasks(getMonthTasks().filter(t=>t.id!==id));
+    const addMonthTask    = (mk,text) => { const ts=getMonthTasks(mk); if(!text.trim()||ts.length>=3) return; setMonthTasks(mk,[...ts,{id:uid(),text:text.trim(),done:false}]); };
+    const toggleMonthTask = (mk,id) => setMonthTasks(mk,getMonthTasks(mk).map(x=>x.id===id?{...x,done:!x.done}:x));
+    const removeMonthTask = (mk,id) => setMonthTasks(mk,getMonthTasks(mk).filter(x=>x.id!==id));
 
     // ── Todo (backlog) handlers ──
     const getTodoItems   = ()       => data.todo || [];
@@ -696,10 +703,10 @@ const hasDoingTask = useMemo(
         const done=getDayHabits(dk), next=done.includes(id)?done.filter(x=>x!==id):[...done,id];
         persist({ ...data, habits:{ ...data.habits, days:{ ...data.habits?.days, [dk]:{ done:next } } } });
     };
-    const addWeeklyHabit = (text, icon) => {
+    const addWeeklyHabit = (text, icon, extra = {}) => {
         const list = getWeeklyHabitsList();
         const id = "wh_" + uid();
-        persist({ ...data, habits:{ ...data.habits, weeklyList:[...list,{ id, text, icon }] } });
+        persist({ ...data, habits:{ ...data.habits, weeklyList:[...list,{ id, text, icon, ...extra }] } });
     };
     const removeHabitWithUndo = (listKey, defaults, id) => {
         const list = data.habits?.[listKey] ?? defaults;
@@ -789,7 +796,6 @@ const hasDoingTask = useMemo(
 
     // ── Computed ──
     const now      = new Date();
-    const monthLabel = MONTHS_FR[now.getMonth()]+" "+now.getFullYear();
 
     const groups = [
         ["hq",      L("Quotidien","Every day"), [["home","🏠",L("Accueil","Home")],["today","📖",L("Aujourd'hui","Today")],["day","🗓️",L("Semaine","Week")],["month","📆",tr("tab_month")],["todo","📌","To-Do"]]],
@@ -850,7 +856,7 @@ const hasDoingTask = useMemo(
     const headerTitle = () => {
         if (tab==="home")      return <span style={{ color:H.day }}>{L("Accueil","Home")}</span>;
         if (tab==="day")       { const sd = localDate(selectedDay); return <span style={{ color:H.day }}>{L("Semaine","Week")} · {DAYS_FR[(sd.getDay()+6)%7]} {sd.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"long"})}</span>; }
-        if (tab==="month")     return <span style={{ color:H.month }}>{tr("hdr_month")} — {monthLabel}</span>;
+        if (tab==="month")     return <span style={{ color:H.month }}>📆 {tr("hdr_month")}</span>;
         if (tab==="habits")    return <span style={{ color:H.habits }}>{tr("hdr_habits")}</span>;
         if (tab==="todo")      return <span style={{ color:H.todo }}>To-Do — {getTodoItems().length} {getTodoItems().length!==1?tr("idea_pl"):tr("idea_sg")}</span>;
         if (tab==="today")     return <span style={{ color:H.day }}>📖 {L("Aujourd'hui","Today")}</span>;
@@ -860,7 +866,7 @@ const hasDoingTask = useMemo(
         if (tab==="recipes")   return <span style={{ color:H.recipes }}>{tr("hdr_recipes")} — {getRecipes().length} {getRecipes().length!==1?tr("recipe_pl"):tr("recipe_sg")}</span>;
         if (tab==="movies")    return <span style={{ color:H.movies }}>{tr("hdr_movies")} — {getMovies().filter(m=>!m.done).length} {tr("to_watch_lbl").toLowerCase()}</span>;
         if (tab==="cours")     return <span style={{ color:H.cours }}>{tr("hdr_courses")} — {getCourses().length} {getCourses().length!==1?tr("subject_pl"):tr("subject_sg")}</span>;
-        if (tab==="projets")   return <span style={{ color:H.projets }}>{tr("hdr_projects")} — {getProjects().filter(p=>!p.archived).length} {tr("active_sg")}</span>;
+        if (tab==="projets")   return <span style={{ color:H.projets }}>{tr("hdr_projects")}</span>;
         if (tab==="travel")    return <span style={{ color:H.travel }}>✈️ {L("Voyages","Travel")}</span>;
         if (tab==="budget")    return <span style={{ color:H.budget }}>💰 {tr("hdr_budget")}</span>;
     };
@@ -951,7 +957,7 @@ const hasDoingTask = useMemo(
 
                 {/* ── Main ── */}
                 <div style={{ position:"relative", zIndex:1, flex:1, display:"flex", flexDirection:"column", overflow:"hidden", minWidth:0 }}>
-                    <div id="main-header" style={{ position:"relative", zIndex:showTheme?20:"auto", padding:"12px 24px", borderBottom:`1px solid ${t.glassBdr}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:t.glass, backdropFilter:"blur(20px)", WebkitBackdropFilter:"blur(20px)", flexShrink:0, gap:10 }}>
+                    <div id="main-header" style={{ position:"relative", zIndex:showTheme||showMore?20:"auto", padding:"12px 24px", borderBottom:`1px solid ${t.glassBdr}`, display:"flex", alignItems:"center", justifyContent:"space-between", background:t.glass, backdropFilter:"blur(20px)", WebkitBackdropFilter:"blur(20px)", flexShrink:0, gap:10 }}>
                         <div style={{ display:"flex", alignItems:"center", gap:10, minWidth:0 }}>
                             <div style={{ fontSize:17, fontWeight:500, fontFamily:FONT_HEAD, letterSpacing:"-0.02em", whiteSpace:"nowrap" }}>{headerTitle()}</div>
                         </div>
@@ -974,11 +980,7 @@ const hasDoingTask = useMemo(
                         </div>
                             <button className="bt" onClick={()=>{ setShowSearch(true); setTimeout(()=>searchInputRef.current?.focus(),50); }} style={btnStyle(showSearch)} title={tr("tip_search")}>🔍</button>
                             <button className="bt" onClick={()=>setSoundOn(v=>!v)} style={btnStyle(!soundOn)} title={soundOn?tr("tip_sound_on"):tr("tip_sound_off")}>{soundOn?"🔊":"🔇"}</button>
-                            <button className="bt" onClick={exportData} style={btnStyle(false)} title={tr("tip_export_json")}>⬇️</button>
-                            <button className="bt" onClick={exportCSV} style={btnStyle(false)} title={tr("tip_export_csv")}>📊</button>
-                            <button className="bt" onClick={exportPDF} style={btnStyle(false)} title={tr("tip_export_pdf")}>🖨️</button>
                             <input ref={importRef} type="file" accept=".json" style={{ display:"none" }} onChange={importData} />
-                            <button className="bt" onClick={()=>importRef.current?.click()} style={btnStyle(false)} title={tr("tip_import_json")}>⬆️</button>
                             <button className="bt" onClick={()=>setShowCats(true)} style={btnStyle(showCats)} title={L("Catégories","Categories")}>🏷️</button>
                             <button className="bt" onClick={()=>{ if (pomoOpen && !hasDoingTask) { if (pomoElapsedRef.current > 0) logPomodoro(pomoElapsedRef.current, ""); closePomo(); } else { setPomoOpen(true); } }} style={btnStyle(pomoOpen)} title="Pomodoro">⏱</button>
                             {tab==="day" && (
@@ -989,7 +991,7 @@ const hasDoingTask = useMemo(
                             )}
                             <button className="bt" onClick={()=>{ try{ localStorage.setItem("lang",_LANG==="fr"?"en":"fr"); }catch{ /* storage unavailable, ignore */ } window.location.reload(); }} title="Switch language" style={{ padding:"7px 11px", borderRadius:10, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:12, cursor:"pointer", fontWeight:600 }}>{tr("lang_toggle")}</button>
                             <div style={{ position:"relative" }}>
-                                <button className="bt" onClick={()=>setShowTheme(v=>!v)} aria-expanded={showTheme} title={L("Thème et réglages","Theme and settings")}
+                                <button className="bt" onClick={()=>{ setShowTheme(v=>!v); setShowMore(false); }} aria-expanded={showTheme} title={L("Thème et réglages","Theme and settings")}
                                         style={{ ...btnStyle(showTheme), borderColor:t.inpBdr }}>
                                     <span style={{ width:18, height:18, borderRadius:"50%", background:SKINS.find(x=>x[0]===t.skin)?.[2], border:`1px solid ${t.cardBdr}` }} />
                                 </button>
@@ -1020,6 +1022,12 @@ const hasDoingTask = useMemo(
                                     </div>
                                 )}
                             </div>
+                            <MoreMenu open={showMore} onOpen={v=>{ setShowMore(v); if (v) setShowTheme(false); }} btnStyle={btnStyle(showMore)} t={t} items={[
+                                ["💾", L("Sauvegarder une copie","Save a copy"), L("Un fichier avec tout, à garder","One file with everything, to keep"), exportData],
+                                ["📂", L("Reprendre une copie","Load a copy"), L("Remplace ce qui est affiché","Replaces what is shown"), ()=>importRef.current?.click()],
+                                ["📊", L("Tableau pour Excel","Table for Excel"), L("Tes tâches en CSV","Your tasks as CSV"), exportCSV],
+                                ["🖨️", L("Version à imprimer","Printable version"), L("PDF ou papier","PDF or paper"), exportPDF],
+                            ]} />
                         </div>
                     </div>
 
@@ -1050,7 +1058,7 @@ const hasDoingTask = useMemo(
                             cap:{ ...goalLinks, onOpen:id=>{ setOpenGoal(id); setTab("goals"); }, onOpenAll:()=>{ setOpenGoal(null); setTab("goals"); } },
                             reminders:data.settings?.reminders, onReminders:list=>updateSettings({ reminders:list }),
                             monthThemes:data.settings?.monthThemes||{}, onMonthTheme:(mk,v)=>updateSettings({ monthThemes:{ ...(data.settings?.monthThemes||{}), [mk]:v } }),
-                            alive:data.alive||[], onAddAlive:(text,date)=>persist({ ...data, alive:[...(data.alive||[]), { id:uid(), date, text }] }), onOpenAlive:()=>{ setBilanSub("history"); setTab("bilan"); },
+                            alive:data.alive||[], onAddAlive:(text,date)=>persist({ ...data, alive:[...(data.alive||[]), { id:uid(), date, text }] }), onOpenPage:dk=>{ setJournalDay(dk); setBilanSub("history"); setTab("bilan"); }, onOpenAlive:()=>{ setBilanSub("history"); setTab("bilan"); },
                             books:getBooks(), currentBook:currentBook(getBooks(), data.settings), pagesToday:pagesOn(data, todayKey), pagesGoal:data.settings?.pagesGoal, onPages:readPages, onOpenBooks:()=>setTab("books"),
                             supps:getDayHabitsList(todayKey).filter(h=>h.supp), hasSupps:getDailyHabitsList().some(h=>h.supp), onAddSupp:text=>addDailyHabit(text,"💊",{ supp:true }),
                         }} />}
@@ -1066,8 +1074,9 @@ const hasDoingTask = useMemo(
                             onSave={g=>setLongGoals(list=>list.some(x=>x.id===g.id)?list.map(x=>x.id===g.id?g:x):[g,...list])} onUpdate={(id,patch)=>setLongGoals(list=>list.map(x=>x.id===id?{...x,...patch}:x))}
                             onDelete={id=>removeWithUndo("longGoals",id,g=>g.title)} onCap={id=>setSettingsNow({ capGoal:id })} s={s} t={t} />}
                         {tab==="books"     && <BooksView books={getBooks()} log={data.readingLog||{}} settings={data.settings} dayKey={todayKey} onBooks={setBooks} onSettings={setSettingsNow} onPages={readPages} onDelete={deleteBook} s={s} t={t} />}
-                        {tab==="month"     && <MonthView tasks={getMonthTasks()} monthLabel={monthLabel} onAdd={addMonthTask} onToggle={toggleMonthTask} onRemove={removeMonthTask} s={s} t={t} />}
-                        {tab==="habits"    && <HabitsView weekDone={getWeekHabits(getWeekKey(new Date(selectedDay+"T12:00:00")))} dayDone={getDayHabits(selectedDay)} onToggleWeek={id=>toggleWeekHabit(id,getWeekKey(new Date(selectedDay+"T12:00:00")))} onToggleDay={id=>toggleDayHabit(selectedDay,id)} habitsData={data.habits} weekKey={getWeekKey(new Date(selectedDay+"T12:00:00"))} selectedDay={selectedDay} weeklyHabits={getWeeklyHabitsList()} dailyHabits={getDailyHabitsList()} onAddWeekly={addWeeklyHabit} onRemoveWeekly={removeWeeklyHabit} onUpdateWeekly={updateWeeklyHabit} onReorderWeekly={reorderWeeklyHabits} onAddDaily={addDailyHabit} onRemoveDaily={removeDailyHabit} onUpdateDaily={updateDailyHabit} onReorderDaily={reorderDailyHabits}s={s} t={t} />}
+                        {tab==="month"     && <MonthView data={data} onAdd={addMonthTask} onToggle={toggleMonthTask} onRemove={removeMonthTask} onPickDay={dk=>{ setSelectedDay(dk); setTab("today"); }}
+                            onTheme={(mk,v)=>setSettingsNow({ monthThemes:{ ...(dataRef.current.settings?.monthThemes||{}), [mk]:v } })} />}
+                        {tab==="habits"    && <HabitsView weekDone={getWeekHabits(getWeekKey(new Date(selectedDay+"T12:00:00")))} dayDone={getDayHabits(selectedDay)} onToggleWeek={id=>toggleWeekHabit(id,getWeekKey(new Date(selectedDay+"T12:00:00")))} onToggleDay={id=>toggleDayHabit(selectedDay,id)} habitsData={data.habits} weekKey={getWeekKey(new Date(selectedDay+"T12:00:00"))} selectedDay={selectedDay} weeklyHabits={getWeeklyHabitsList()} dailyHabits={getDailyHabitsList()} onAddWeekly={addWeeklyHabit} onRemoveWeekly={removeWeeklyHabit} onUpdateWeekly={updateWeeklyHabit} onReorderWeekly={reorderWeeklyHabits} onAddDaily={addDailyHabit} onRemoveDaily={removeDailyHabit} onUpdateDaily={updateDailyHabit} onReorderDaily={reorderDailyHabits} s={s} t={t} />}
                         {tab==="todo"      && <TodoView items={getTodoItems()} done={data.todoDone||[]} onDone={finishTodo} onRestore={restoreTodo} onForget={id=>removeWithUndo("todoDone",id,x=>x.text)} projects={getProjects().filter(p=>!p.archived)} onAdd={addTodoItem} onRemove={removeTodoItem} onUpdate={updateTodoItem} onScheduleToDay={scheduleTodoToDay} s={s} t={t} />}
                         {tab==="todo"      && <div style={{ marginTop:28 }}><NotesPanel notes={getNotes()} onAdd={addNote} onToggle={toggleNote} onRemove={removeNote} onClearDone={clearDoneNotes} s={s} t={t} /></div>}
                         {tab==="bilan"     && <div role="tablist" style={{ display:"inline-flex", padding:3, borderRadius:999, border:`1px solid ${t.inpBdr}`, background:t.card, marginBottom:16 }}>
@@ -1076,14 +1085,16 @@ const hasDoingTask = useMemo(
                                         style={{ padding:"8px 18px", borderRadius:999, border:"none", background:bilanSub===id?t.btn:"transparent", color:bilanSub===id?t.btnInk:t.textSub, fontWeight:600, fontSize:13, cursor:"pointer" }}>{lbl}</button>
                             ))}
                         </div>}
-                        {tab==="bilan" && bilanSub==="history" && <HistoryView data={data} onDeletePomodoro={deletePomodoro} onJournalChange={(dk,tx)=>setDayJournal(dk,tx)} onRemoveAlive={id=>persist({ ...data, alive:(data.alive||[]).filter(m=>m.id!==id) })} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} s={s} t={t} />}
+                        {tab==="bilan" && bilanSub==="history" && <HistoryView data={data} openDay={journalDay} onMood={setDayMood} onDeletePomodoro={deletePomodoro} onJournalChange={(dk,tx)=>setDayJournal(dk,tx)} onRemoveAlive={id=>persist({ ...data, alive:(data.alive||[]).filter(m=>m.id!==id) })} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} s={s} t={t} />}
                         {tab==="bilan" && bilanSub==="analytics" && <AnalyticsView data={data} weekKey={weekKey} monthKey={monthKey} dailyHabitsCount={getDailyHabitsList().length} journal={data.journal||{}} weekReviews={data.weekReviews||{}} pomodoro={data.pomodoro||{}} settings={getSettings()} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} t={t} s={s} />}
-                        {tab==="recipes"   && <RecipesView recipes={getRecipes()} meals={data.meals||{}} shopping={data.shopping||{}} onAdd={addRecipe} onUpdate={updateRecipe} onDelete={deleteRecipe} onAddMeal={addMeal} onRemoveMeal={removeMeal} onUpdateShopping={patch=>persist({ ...data, shopping:{ ...(data.shopping||{}), ...patch } })} s={s} t={t} />}
+                        {tab==="recipes"   && <RecipesView recipes={getRecipes()} hasRoom={hasRoom} meals={data.meals||{}} shopping={data.shopping||{}} onAdd={addRecipe} onUpdate={updateRecipe} onDelete={deleteRecipe} onAddMeal={addMeal} onRemoveMeal={removeMeal} onUpdateShopping={patch=>persist({ ...data, shopping:{ ...(data.shopping||{}), ...patch } })} s={s} t={t} />}
                         {tab==="travel"    && <Suspense fallback={null}><TravelView travel={data.travel||{}} onChange={patch=>persist({ ...data, travel:{ ...(data.travel||{}), ...patch } })} s={s} t={t} /></Suspense>}
-                        {tab==="movies"    && <MoviesView movies={getMovies()} onAdd={addMovie} onRemove={removeMovie} onSetStatus={setMovieStatus} onReorder={reorderMovies} onUpdate={updateMovie} s={s} t={t} />}
+                        {tab==="movies"    && <MoviesView movies={getMovies()} hasRoom={hasRoom} onAdd={addMovie} onRemove={removeMovie} onSetStatus={setMovieStatus} onReorder={reorderMovies} onUpdate={updateMovie} s={s} t={t} />}
                         {tab==="cours"     && <CoursesView courses={getCourses()} courseProgress={data.courseProgress||{}} exams={getExams()} onAddCourse={addCourse} onUpdateCourse={updateCourse} onDeleteCourse={deleteCourse} onToggleSession={toggleCourseSession} onAddExam={addExam} onPlanRevisions={planExamRevisions} onUpdateExam={updateExam} onDeleteExam={deleteExam} data={data}
                             semesters={getSemesters()} sem={{ current:currentSemester, onEnd:endSemester, onUpdateCurrent:updateCurrentSemester, onUpdateArchivedCourse:updateArchivedCourse, onDelete:deleteSemester, onUpdate:updateSemester }} s={s} t={t} />}
-                        {tab==="projets"   && <ProjectsView projects={getProjects()} data={data} onAddProject={addProject} onUpdateProject={updateProject} onDeleteProject={deleteProject} s={s} t={t} />}
+                        {tab==="projets"   && <ProjectsView projects={getProjects()} data={data}
+                            onAddStep={(pid,text,dk)=>dk ? changeTodo(d=>({ days:{ ...d.days, [dk]:{ ...d.days?.[dk], goals:[...(d.days?.[dk]?.goals||[]), { id:uid(), text, cat:defaultCatId(), priority:"mid", done:false, createdAt:getTodayKey(), projectId:pid }] } } })) : addTodoItem(text, defaultCatId(), "mid", { projectId:pid })}
+                            onCheckStep={x=>x.sourceKey ? checkGoal(x.sourceKey, x) : (x.done ? restoreTodo : finishTodo)(x.id)} onAddProject={addProject} onUpdateProject={updateProject} onDeleteProject={deleteProject} s={s} t={t} />}
                         {tab==="budget"    && <BudgetView expenses={getBudgetExpenses()} contributions={getBudgetContribs()} reimbursements={getBudgetReimbs()} settings={getBudgetSettings()} onAddExpense={addBudgetExpense} onUpdateExpense={updateBudgetExpense} onDeleteExpense={deleteBudgetExpense} onAddContribution={addBudgetContrib} onDeleteContribution={deleteBudgetContrib} onUpdateSettings={updateBudgetSettings} onAddReimb={addBudgetReimb} onDeleteReimb={deleteBudgetReimb} visible={budgetVisible} onShow={()=>setBudgetVisible(true)} onHide={()=>setBudgetVisible(false)} s={s} t={t} />}
                     </div>
                 </div>
