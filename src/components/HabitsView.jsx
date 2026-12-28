@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { CardTitle, GlassCard } from "./DayExtras.jsx";
 import { PaperSheet } from "./PaperSheet.jsx";
-import { Flower, Plant } from "./Plant.jsx";
-import { FLOWERS, PETALS, flowerOf, levelName, levelOf, petalName, ticksOf, toNext } from "../lib/garden.js";
+import { Flower, Grove } from "./Plant.jsx";
+import { FLOWERS, PETALS, PLANTS_PER_TREE, flowerOf, growthOf, growthText, petalName, ticksOf } from "../lib/garden.js";
 import { useDragReorder } from "../lib/hooks.js";
 import { L, _LANG } from "../lib/i18n.js";
 import { computeDayStreak, computeWeekStreak, habitOnDay, localDate, uid } from "../lib/utils.js";
@@ -17,19 +17,19 @@ const SKY = 138, BED = 78;   // height of the sky and of the soil in each row of
 
 function PlantCell({ habit, idx, kind, done, off, ticks, streak, onToggle, onOpen, onReorder }) {
     const { dragOver, dragProps } = useDragReorder(idx, onReorder, `habit-${kind}`);
-    const level = levelOf(ticks, kind);
+    const growth = growthOf(ticks, kind);
     return (
         <li {...dragProps} style={{ position:"relative", height:SKY + BED, outline: dragOver ? `2px dashed ${CREAM}` : "none", outlineOffset:-4, borderRadius:14 }}>
             <button type="button" className="plant" aria-pressed={done} onClick={() => onToggle(habit.id)} aria-label={habit.text}
-                    title={`${habit.text} · ${levelName(level)}`}
+                    title={`${habit.text} · ${growthText(growth)}`}
                     style={{ position:"absolute", inset:0, width:"100%", display:"block", padding:0, border:"none", background:"none", cursor:"pointer", color:CREAM, textAlign:"center" }}>
                 <span style={{ position:"absolute", left:0, right:0, top:0, height:SKY + 6, display:"flex", alignItems:"flex-end", justifyContent:"center",
                     background: done ? "radial-gradient(circle at 50% 58%, rgba(255,224,170,0.42), transparent 62%)" : "none", transition:"background .5s" }}>
-                    <span key={`${level}-${done}`} className={done ? "plant-pop" : ""} style={{ transformOrigin:"50% 100%", opacity: off ? 0.45 : done ? 1 : 0.92, filter: done ? "none" : "saturate(.85)", transition:"opacity .4s, filter .4s" }}><Plant habit={habit} level={level} /></span>
+                    <span key={String(done)} className={done ? "plant-pop" : ""} style={{ transformOrigin:"50% 100%", opacity: off ? 0.45 : done ? 1 : 0.92, filter: done ? "none" : "saturate(.85)", transition:"opacity .4s, filter .4s" }}><Grove habit={habit} growth={growth} /></span>
                 </span>
                 <span style={{ position:"absolute", left:6, right:6, top:SKY + 14, display:"grid", gap:3, justifyItems:"center" }}>
                     <span style={{ fontSize:13, fontWeight:600, lineHeight:1.25, display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere" }}>{habit.icon} {habit.text}</span>
-                    <span style={{ fontSize:11, color:"rgba(251,238,230,0.78)" }}>{off ? L("se repose", "resting") : ticks ? `${ticks} ×` : L("à planter", "to plant")}{streak > 1 ? ` · 🔥 ${streak}` : ""}</span>
+                    <span style={{ fontSize:11, color:"rgba(251,238,230,0.78)" }}>{off ? L("se repose", "resting") : ticks ? `${ticks} ×` : L("à planter", "to plant")}{growth.trees > 0 ? ` · 🌳 ${growth.trees}` : ""}{streak > 1 ? ` · 🔥 ${streak}` : ""}</span>
                 </span>
                 <span aria-hidden="true" style={{ position:"absolute", top:10, left:10, width:24, height:24, borderRadius:"50%", display:"grid", placeItems:"center", fontSize:12, fontWeight:800, border: done ? "none" : "2px solid rgba(251,238,230,0.5)", background: done ? "#f1cf7c" : "transparent", color:"#4a1830" }}>{done ? "✓" : ""}</span>
             </button>
@@ -80,9 +80,10 @@ function HabitSheet({ sheet, info, onSave, onRemove, onClose }) {
                 <h2 style={{ margin:0, fontSize:20, fontWeight:600 }}>{habit ? L("Ta plante", "Your plant") : L("Planter une habitude", "Plant a habit")}</h2>
                 {habit && (
                     <div style={{ display:"flex", alignItems:"center", gap:16, padding:"6px 14px", borderRadius:14, background:"rgba(110,31,66,0.07)" }}>
-                        <Plant habit={{ ...habit, ...look }} level={info.level} size={84} />
-                        <p style={{ margin:0, fontSize:14, lineHeight:1.5 }}>{L("Cochée", "Ticked")} <strong>{info.ticks} ×</strong>, {levelName(info.level)}.<br />
-                            {info.next ? L(`Encore ${info.next} et elle grandit.`, `${info.next} more and it grows.`) : L("Elle a fini de grandir, bravo.", "Fully grown, well done.")}
+                        <span style={{ flexShrink:0 }}><Grove habit={{ ...habit, ...look }} growth={info} scale={0.85} /></span>
+                        <p style={{ margin:0, fontSize:14, lineHeight:1.5 }}>{L("Cochée", "Ticked")} <strong>{info.ticks} ×</strong>{L(" : ", ": ")}{growthText(info)}.<br />
+                            {info.level === null ? L("La prochaine fois, une nouvelle pousse sort à côté.", "Next time, a new sprout comes up beside it.") : L(`Encore ${info.next} et elle grandit.`, `${info.next} more and it grows.`)}
+                            {info.plants > 0 && <><br />{L(`${PLANTS_PER_TREE} plantes fleuries font un arbre.`, `${PLANTS_PER_TREE} plants in bloom make a tree.`)}</>}
                             {info.streak > 1 && <><br />🔥 {info.streak} {info.kind === "week" ? L("semaines de suite", "weeks in a row") : L("jours de suite", "days in a row")}</>}</p>
                     </div>
                 )}
@@ -103,7 +104,7 @@ function HabitSheet({ sheet, info, onSave, onRemove, onClose }) {
                     <div role="group" aria-label={L("Couleur", "Colour")} style={{ display:"flex", gap:4, flexWrap:"wrap" }}>
                         {PETALS.map((c, i) => <button key={c} type="button" aria-pressed={look.petal === i} aria-label={petalName(i)} title={petalName(i)} onClick={() => setLook(l => ({ ...l, petal:i }))} style={pick(look.petal === i)}><span style={{ width:24, height:24, borderRadius:"50%", background:c }} /></button>)}
                     </div>
-                    {habit && info.level < 3 && <p style={{ margin:"2px 0 0", fontSize:12 }}>{L("Tu verras sa couleur dès le bouton, sa fleur ensuite.", "Its colour shows from the bud, its flower after that.")}</p>}
+                    {habit && !info.trees && !info.plants && info.level < 3 && <p style={{ margin:"2px 0 0", fontSize:12 }}>{L("Tu verras sa couleur dès le bouton, sa fleur ensuite.", "Its colour shows from the bud, its flower after that.")}</p>}
                 </div>
                 <div style={{ display:"flex", gap:10, alignItems:"center" }}>
                     <button type="submit" disabled={!text.trim()} style={{ ...chip(true), minHeight:42, padding:"0 22px", border:"none", opacity: text.trim() ? 1 : 0.5 }}>{habit ? L("Enregistrer", "Save") : L("Planter", "Plant")}</button>
@@ -140,13 +141,13 @@ export function HabitsView({ weekDone, dayDone, onToggleWeek, onToggleDay, habit
         else onAddDaily(patch.text, patch.icon, { days:patch.days, supp:patch.supp, flower:patch.flower, petal:patch.petal });
         setSheet(null);
     };
-    const info = sheet?.habit && (() => { const n = ticks(sheet.habit, sheet.kind), k = kindOf(sheet.kind); return { ticks:n, kind:k, level:levelOf(n, k), next:toNext(n, k), streak:streak(sheet.habit, sheet.kind) }; })();
+    const info = sheet?.habit && (() => { const n = ticks(sheet.habit, sheet.kind), k = kindOf(sheet.kind); return { ...growthOf(n, k), kind:k, streak:streak(sheet.habit, sheet.kind) }; })();
 
     return (
         <>
             <div className="fi" style={{ display:"grid", gap:16 }}>
                 <Bed title={L("Le jardin", "The garden")} accent={L("du jour", "of the day")} right={[day, count(plain)].filter(Boolean).join(" · ")} plantLabel={L("Planter", "Plant")} onPlant={() => setSheet({ kind:"day" })} s={s} t={t}
-                     hint={L("Clique sur une plante pour la cocher : elle grandit. Un jour manqué ne lui fait rien.", "Click a plant to tick it: it grows. A missed day does it no harm.")}>{cells(plain, "day")}</Bed>
+                     hint={L("Clique sur une plante pour la cocher : elle grandit. Un jour manqué ne lui fait rien, et une fois fleurie, une autre pousse à côté.", "Click a plant to tick it: it grows. A missed day does it no harm, and once in bloom another sprouts beside it.")}>{cells(plain, "day")}</Bed>
                 <Bed title={L("Le potager", "The patch")} accent={L("de la semaine", "of the week")} right={weekly.length ? `${weekDone.filter(id => weeklyHabits.some(h => h.id === id)).length}/${weekly.length}` : ""} plantLabel={L("Planter", "Plant")} onPlant={() => setSheet({ kind:"week" })} s={s} t={t} delay={80}>{cells(weekly, "week")}</Bed>
                 <Bed title={L("Les", "The")} accent={L("compléments", "supplements")} right={count(supps)} plantLabel={L("Ajouter", "Add")} onPlant={() => setSheet({ kind:"supp" })} s={s} t={t} delay={160}>{cells(supps, "supp")}</Bed>
             </div>
