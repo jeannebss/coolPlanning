@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { FlipPages, PageArrow } from "./FlipPages.jsx";
+import { useFlip } from "../lib/hooks.js";
 import { MOODS } from "../lib/journal.js";
 import { L, _LANG } from "../lib/i18n.js";
-import { FLIP_MS, INK, LINE, PAPER, SERIF, SUB, reduced } from "../lib/notebook.js";
+import { INK, LINE, PAPER, SERIF, SUB } from "../lib/notebook.js";
 import { FONT_BODY } from "../lib/theme.js";
 import { getTodayKey, localDate } from "../lib/utils.js";
 
@@ -50,36 +51,13 @@ export function JournalBook({ data, at, onAt, onText, onMood, t }) {
     const pages = [...new Set([...Object.entries(data.journal || {}).filter(([, x]) => x.trim()).map(([dk]) => dk), today, at])].filter(Boolean).sort();
     if (pages.length % 2) pages.unshift(null);   // the last page is always a right-hand one
     const spread = Math.floor(Math.max(0, pages.indexOf(at)) / 2) * 2;
-    const [flip, setFlip] = useState(null);      // { dir, from, to }: indexes of the left pages
-    const turn = dir => {
-        const to = spread + (dir === "next" ? 2 : -2);
-        if (flip || to < 0 || to >= pages.length) return;
-        if (!reduced()) { setFlip({ dir, from:spread, to }); setTimeout(() => setFlip(null), FLIP_MS); }
-        onAt(pages[to + 1]);
-    };
+    const { flip, go } = useFlip(spread, to => onAt(pages[to + 1]));
     const page = (i, side, still) => <Page key={`${side}${pages[i]}${still ? "s" : ""}`} dk={pages[i]} side={side} data={data} today={today} still={still} onText={onText} onMood={onMood} />;
-    const next = flip?.dir === "next";
-    // while a page turns, the half it leaves shows the new spread and the other half still shows the old one
-    const left = flip && next ? flip.from : spread, right = (flip && !next ? flip.from : spread) + 1;
-    const face = extra => ({ position:"absolute", inset:0, backfaceVisibility:"hidden", overflow:"hidden", ...extra });
-    const arrow = on => ({ width:44, height:44, borderRadius:"50%", border:`1px solid ${t.inpBdr}`, background:t.card, color:t.text, fontSize:20, cursor: on ? "pointer" : "default", opacity: on ? 1 : 0.35, flexShrink:0 });
-    const canPrev = spread > 0, canNext = spread + 2 < pages.length;
     return (
         <div style={{ display:"flex", alignItems:"center", gap:14 }}>
-            <button type="button" onClick={() => turn("prev")} disabled={!canPrev} aria-label={L("Pages précédentes", "Previous pages")} style={arrow(canPrev)}>‹</button>
-            <div style={{ flex:1, minWidth:0, padding:"10px 12px 14px", borderRadius:14, background:"linear-gradient(120deg,#7d1a3c,#4a0f26)", boxShadow:"0 34px 60px -30px rgba(0,0,0,0.8)" }}>
-                <div style={{ position:"relative", height:HEIGHT, display:"grid", gridTemplateColumns:"1fr 1fr", perspective:2200, borderRadius:6 }}>
-                    <div style={{ position:"relative", overflow:"hidden", borderRadius:"6px 0 0 6px" }}>{page(left, "left", !!flip)}</div>
-                    <div style={{ position:"relative", overflow:"hidden", borderRadius:"0 6px 6px 0" }}>{page(right, "right", !!flip)}</div>
-                    {flip && (
-                        <div aria-hidden="true" className={next ? "wb-flip-next" : "wb-flip-prev"} style={{ position:"absolute", top:0, bottom:0, width:"50%", [next ? "right" : "left"]:0, transformStyle:"preserve-3d", transformOrigin: next ? "left center" : "right center", zIndex:3 }}>
-                            <div style={face()}>{page(next ? flip.from + 1 : flip.from, next ? "right" : "left", true)}</div>
-                            <div style={face({ transform:"rotateY(180deg)" })}>{page(next ? flip.to : flip.to + 1, next ? "left" : "right", true)}</div>
-                        </div>
-                    )}
-                </div>
-            </div>
-            <button type="button" onClick={() => turn("next")} disabled={!canNext} aria-label={L("Pages suivantes", "Next pages")} style={arrow(canNext)}>›</button>
+            <PageArrow dir="prev" on={spread > 0} label={L("Pages précédentes", "Previous pages")} onClick={() => go(spread - 2)} t={t} />
+            <div style={{ flex:1, minWidth:0 }}><FlipPages spread={spread} flip={flip} render={page} height={HEIGHT} /></div>
+            <PageArrow dir="next" on={spread + 2 < pages.length} label={L("Pages suivantes", "Next pages")} onClick={() => go(spread + 2)} t={t} />
         </div>
     );
 }

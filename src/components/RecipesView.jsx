@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import { CookingMode } from "./CookingMode.jsx";
 import { CardTitle, GlassCard } from "./DayExtras.jsx";
+import { Dish } from "./Dish.jsx";
 import { PaperSheet } from "./PaperSheet.jsx";
 import { PhotoPick } from "./PhotoPick.jsx";
+import { RecipeBook } from "./RecipeBook.jsx";
 import { EmptyState } from "./common.jsx";
 import { L, _LANG, tr } from "../lib/i18n.js";
-import { MEAL_SLOTS, RECIPE_EMOJIS, RECIPE_TAGS, buildShoppingList, scaleIngredient, shoppingItemLabel } from "../lib/recipes.js";
+import { MEAL_SLOTS, RECIPE_EMOJIS, RECIPE_KINDS, RECIPE_TAGS, UNSORTED, buildShoppingList, kindOf, scaleIngredient, shoppingItemLabel, sortByKind } from "../lib/recipes.js";
 import { FONT_EM } from "../lib/theme.js";
 import { dateToKey, getTodayKey, localDate, randomItem, uid } from "../lib/utils.js";
 
@@ -73,13 +75,12 @@ function ShoppingListPanel({ meals, recipes, shopping, onUpdateShopping, onRemov
     );
 }
 
-// The dish: her photo, or a plate drawn on a checked cloth
-function Dish({ recipe, height }) {
-    if (recipe.photo) return <span style={{ display:"block", height, background:`center / cover no-repeat url("${recipe.photo}")` }} />;
+// One click sorts the recipe; a second click on the same one takes it out
+function KindPicker({ value, onChange, ink = "#4a1830" }) {
     return (
-        <span aria-hidden="true" style={{ height, display:"grid", placeItems:"center", backgroundColor:"#f9dcd6", backgroundImage:"repeating-linear-gradient(0deg,rgba(190,70,100,0.17) 0 16px,transparent 16px 32px),repeating-linear-gradient(90deg,rgba(190,70,100,0.17) 0 16px,transparent 16px 32px)" }}>
-            <span style={{ width:height * 0.74, height:height * 0.74, borderRadius:"50%", display:"grid", placeItems:"center", fontSize:height * 0.34, background:"radial-gradient(circle,#fff 0 58%,#f1dfd8 59% 61%,#fffaf6 62%)", boxShadow:"0 10px 18px -8px rgba(90,20,40,0.45)" }}>{recipe.emoji || "🍽️"}</span>
-        </span>
+        <div role="group" aria-label={L("Catégorie","Category")} style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+            {RECIPE_KINDS().map(([id, icon, label, color]) => { const on = value === id; return <button key={id} type="button" aria-pressed={on} onClick={()=>onChange(on ? "" : id)} style={{ minHeight:34, padding:"0 12px", borderRadius:6, border:`1px solid ${on ? "transparent" : `color-mix(in srgb, ${ink} 30%, transparent)`}`, background: on ? color : "transparent", color: on ? "#4a1830" : ink, fontSize:13, fontWeight:600, cursor:"pointer" }}>{icon} {label}</button>; })}
+        </div>
     );
 }
 
@@ -115,7 +116,7 @@ function WeekMenu({ days, meals, recipes, onPick, onDrop, onOpen, onRemove, s, t
     );
 }
 
-function RecipeSheet({ recipe:r, servings, onServings, cooked, last, days, meals, hasRoom, onPhoto, onCook, onCooked, onPlan, onEdit, onDelete, onClose }) {
+function RecipeSheet({ recipe:r, servings, onServings, cooked, last, days, meals, hasRoom, onKind, onPhoto, onCook, onCooked, onPlan, onEdit, onDelete, onClose }) {
     const [slot, setSlot] = useState("dinner");
     const btn = main => ({ minHeight:38, display:"inline-flex", alignItems:"center", padding:"0 15px", borderRadius:999, border:`1px solid ${main ? "transparent" : "rgba(74,24,48,0.32)"}`, background: main ? "#6e1f42" : "transparent", color: main ? "#fff" : "#4a1830", fontSize:13, fontWeight:600, cursor:"pointer" });
     const h3 = { margin:"0 0 8px", font:`400 20px ${FONT_EM}`, color:"#8c2855" };
@@ -130,6 +131,7 @@ function RecipeSheet({ recipe:r, servings, onServings, cooked, last, days, meals
                     </div>
                     {r.steps.length > 0 && <button type="button" onClick={onCook} style={{ ...btn(true), minHeight:46, padding:"0 22px", fontSize:15 }}>{L("Cuisiner","Cook")}</button>}
                 </div>
+                <KindPicker value={r.kind} onChange={onKind} />
                 <div style={{ display:"flex", gap:32, flexWrap:"wrap" }}>
                     <section style={{ flex:"1 1 220px" }}>
                         <h3 style={h3}>{tr("ingredients_lbl")}</h3>
@@ -166,6 +168,9 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
     const [showShopping, setShowShopping] = useState(false);
     const [portions, setPortions] = useState({}); // recipeId → servings shown
     const [openId, setOpenId] = useState(null);
+    const [mode, setMode] = useState(() => localStorage.getItem("recipesMode") === "book" ? "book" : "cards");
+    const [kindFilter, setKindFilter] = useState(null);
+    const [bookAt, setBookAt] = useState(null);     // recipe the notebook is open at (null: contents)
     const [cooking, setCooking] = useState(null);
     const [slotFor, setSlotFor] = useState(null);   // { dk, slot }: the menu square being filled
     const today = getTodayKey();
@@ -183,24 +188,28 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
     const [showForm, setShowForm] = useState(false);
     const [editId, setEditId]     = useState(null);
 
-    const emptyForm = { name:"", emoji:"🍽️", tags:[], prepTime:"", servings:"", ingredients:[""], steps:[""], note:"" };
+    const emptyForm = { name:"", emoji:"🍽️", kind:"", tags:[], prepTime:"", servings:"", ingredients:[""], steps:[""], note:"" };
     const [form, setForm] = useState(emptyForm);
 
     const q = query.trim().toLowerCase();
-    const filtered = recipes
+    const filtered = sortByKind(recipes
         .filter(r => !q || r.name.toLowerCase().includes(q)
+            || kindOf(r)[2].toLowerCase().includes(q)
             || (r.tags||[]).some(tg=>tg.toLowerCase().includes(q))
-            || (r.ingredients||[]).some(i=>i.toLowerCase().includes(q)))
-        .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+            || (r.ingredients||[]).some(i=>i.toLowerCase().includes(q))));
+    const kinds = [...RECIPE_KINDS(), UNSORTED()].map(k => [...k, filtered.filter(r => kindOf(r)[0] === k[0]).length]).filter(k => k[4]);
+    const shownKind = kinds.some(k => k[0] === kindFilter) ? kindFilter : null;   // null: all of them
+    const cards = shownKind === null ? filtered : filtered.filter(r => kindOf(r)[0] === shownKind);
+    const changeMode = m => { setMode(m); localStorage.setItem("recipesMode", m); };
 
     const openEdit = r => {
-        setForm({ name:r.name, emoji:r.emoji||"🍽️", tags:r.tags||[], prepTime:r.prepTime||"", servings:r.servings||"", ingredients:r.ingredients.length?r.ingredients:[""], steps:r.steps.length?r.steps:[""], note:r.note||"" });
+        setForm({ name:r.name, emoji:r.emoji||"🍽️", kind:r.kind||"", tags:r.tags||[], prepTime:r.prepTime||"", servings:r.servings||"", ingredients:r.ingredients.length?r.ingredients:[""], steps:r.steps.length?r.steps:[""], note:r.note||"" });
         setEditId(r.id); setShowForm(true);
     };
 
     const handleSave = () => {
         if (!form.name.trim()) return;
-        const r = { id:editId||uid(), name:form.name.trim(), emoji:form.emoji, tags:form.tags, prepTime:form.prepTime?Number(form.prepTime):null, servings:form.servings?Number(form.servings):null, ingredients:form.ingredients.filter(i=>i.trim()), steps:form.steps.filter(s=>s.trim()), note:form.note, createdAt:editId?(recipes.find(r=>r.id===editId)?.createdAt||getTodayKey()):getTodayKey() };
+        const r = { id:editId||uid(), name:form.name.trim(), emoji:form.emoji, kind:form.kind, tags:form.tags, prepTime:form.prepTime?Number(form.prepTime):null, servings:form.servings?Number(form.servings):null, ingredients:form.ingredients.filter(i=>i.trim()), steps:form.steps.filter(s=>s.trim()), note:form.note, createdAt:editId?(recipes.find(r=>r.id===editId)?.createdAt||getTodayKey()):getTodayKey() };
         editId ? onUpdate(editId, r) : onAdd(r);
         setShowForm(false); setEditId(null); setForm(emptyForm);
     };
@@ -222,6 +231,8 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
 
     const col = "#f97316";
 
+    const weekMenu = <WeekMenu days={planDays} meals={meals} recipes={recipes} onPick={(dk, slot) => setSlotFor({ dk, slot })} onDrop={(id, dk, slot) => { const r = recipes.find(x => x.id === id); if (r) planMeal(r, dk, slot); }} onOpen={setOpenId} onRemove={onRemoveMeal} s={s} t={t} />;
+
     return (
         <>
         <div className="fi" style={{ display:"grid", gap:18 }}>
@@ -233,7 +244,7 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
                 </div>
                 <button title={L("Recette au hasard","Random recipe")} onClick={()=>{
                             if (!filtered.length) return;
-                            setOpenId(randomItem(filtered).id);
+                            const id = randomItem(filtered).id; if (mode === "book") setBookAt(id); else setOpenId(id);
                         }}
                         style={{ padding:"9px 12px", borderRadius:10, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:14, cursor:"pointer" }}>🎲</button>
                 <button onClick={()=>setShowShopping(v=>!v)}
@@ -248,18 +259,30 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
 
             {showShopping && <ShoppingListPanel meals={meals} recipes={recipes} shopping={shopping} onUpdateShopping={onUpdateShopping} onRemoveMeal={onRemoveMeal} s={s} t={t} />}
 
-            <WeekMenu days={planDays} meals={meals} recipes={recipes} onPick={(dk, slot) => setSlotFor({ dk, slot })} onDrop={(id, dk, slot) => { const r = recipes.find(x => x.id === id); if (r) planMeal(r, dk, slot); }} onOpen={setOpenId} onRemove={onRemoveMeal} s={s} t={t} />
+            {mode === "cards" && weekMenu}
+
+            <div style={{ display:"flex", gap:8, flexWrap:"wrap", alignItems:"center" }}>
+                {mode === "cards" && kinds.length > 1 && [[null, "", L("Tout","All"), "", filtered.length], ...kinds].map(([id, icon, label, , n]) => (
+                    <button key={String(id)} type="button" aria-pressed={shownKind===id} onClick={()=>setKindFilter(id)} style={{ minHeight:36, padding:"0 14px", borderRadius:999, border:`1px solid ${shownKind===id ? "transparent" : t.inpBdr}`, background: shownKind===id ? t.btn : "transparent", color: shownKind===id ? t.btnInk : t.text, fontSize:13, fontWeight:600, cursor:"pointer" }}>{icon} {label} <span style={{ opacity:0.7 }}>{n}</span></button>
+                ))}
+                <div role="group" aria-label={L("Affichage des recettes","Recipe layout")} style={{ marginLeft:"auto", display:"inline-flex", padding:3, borderRadius:999, border:`1px solid ${t.inpBdr}`, background:t.card }}>
+                    {[["cards", L("Cartes","Cards")], ["book", L("Carnet","Notebook")]].map(([id, label]) => <button key={id} type="button" aria-pressed={mode===id} onClick={()=>changeMode(id)} style={{ padding:"7px 16px", borderRadius:999, border:"none", background: mode===id ? t.btn : "transparent", color: mode===id ? t.btnInk : t.textSub, fontSize:13, fontWeight:600, cursor:"pointer" }}>{label}</button>)}
+                </div>
+            </div>
 
             {/* Recipe cards */}
             {filtered.length === 0
                 ? <EmptyState t={t} padding={40} fontSize={13}>{q?tr("no_recipe_found"):tr("no_recipes")}</EmptyState>
+                : mode === "book"
+                ? <RecipeBook recipes={filtered} kinds={kinds} at={bookAt} onAt={setBookAt} servings={shownServings} onServings={(id, n)=>setPortions(p=>({ ...p, [id]:n }))} onOpen={setOpenId} onCook={setCooking} onKind={(id, kind)=>onUpdate(id,{ kind })} t={t} />
                 : <ul style={{ listStyle:"none", margin:0, padding:0, display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(210px,1fr))", gap:20 }}>
-                    {filtered.map(r => (
+                    {cards.map(r => (
                         <li key={r.id} draggable onDragStart={e=>e.dataTransfer.setData("recipe", r.id)}>
                             <button type="button" className="vb-card" onClick={()=>setOpenId(r.id)} aria-label={r.name}
-                                    style={{ display:"block", width:"100%", height:"100%", padding:0, overflow:"hidden", border:"none", borderRadius:8, background:"#fff8f1", color:"#4a1830", textAlign:"left", cursor:"pointer", boxShadow:"0 16px 28px -18px rgba(0,0,0,0.7)" }}>
+                                    style={{ display:"flex", flexDirection:"column", alignItems:"stretch", width:"100%", height:"100%", padding:0, overflow:"hidden", border:"none", borderRadius:8, background:"#fff8f1", color:"#4a1830", textAlign:"left", cursor:"pointer", boxShadow:"0 16px 28px -18px rgba(0,0,0,0.7)" }}>
                                 <Dish recipe={r} height={140} />
                                 <span style={{ display:"grid", gap:5, padding:"12px 14px 16px" }}>
+                                    <span style={{ justifySelf:"start", padding:"2px 9px", borderRadius:4, background:kindOf(r)[3], fontSize:12 }}>{kindOf(r)[1]} {kindOf(r)[2]}</span>
                                     <span style={{ font:`400 19px/1.2 ${FONT_EM}`, overflowWrap:"anywhere" }}>{r.name}</span>
                                     <span style={{ fontSize:12, color:"#7c4a60" }}>{[r.prepTime && `${r.prepTime} min`, r.servings && `${r.servings} ${L("pers.","serv.")}`, cookedCount(r) > 0 && L(`cuisinée ${cookedCount(r)} ×`,`cooked ${cookedCount(r)} ×`)].filter(Boolean).join(" · ")}</span>
                                     {r.tags?.length > 0 && <span style={{ fontSize:12, color:"#a8506a" }}>{r.tags.join(", ")}</span>}
@@ -268,10 +291,11 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
                         </li>
                     ))}
                 </ul>}
+            {mode === "book" && weekMenu}
         </div>
 
             {opened && <RecipeSheet recipe={opened} servings={shownServings(opened)} onServings={n=>setPortions(p=>({ ...p, [opened.id]:n }))} cooked={cookedCount(opened)} last={lastCooked(opened)} days={planDays} meals={meals} hasRoom={hasRoom}
-                                    onPhoto={photo=>onUpdate(opened.id,{ photo })} onCook={()=>{ setOpenId(null); setCooking(opened.id); }} onCooked={()=>onUpdate(opened.id,{ cookedExtra:(opened.cookedExtra||0)+1, lastCooked:today })}
+                                    onKind={kind=>onUpdate(opened.id,{ kind })} onPhoto={photo=>onUpdate(opened.id,{ photo })} onCook={()=>{ setOpenId(null); setCooking(opened.id); }} onCooked={()=>onUpdate(opened.id,{ cookedExtra:(opened.cookedExtra||0)+1, lastCooked:today })}
                                     onPlan={(dk, slot)=>planMeal(opened, dk, slot)} onEdit={()=>{ setOpenId(null); openEdit(opened); }} onDelete={()=>{ setOpenId(null); onDelete(opened.id); }} onClose={()=>setOpenId(null)} />}
             {cook && <CookingMode recipe={cook} servings={shownServings(cook)} onDone={()=>{ onUpdate(cook.id,{ cookedExtra:(cook.cookedExtra||0)+1, lastCooked:today }); setCooking(null); }} onClose={()=>setCooking(null)} />}
             {slotFor && (
@@ -286,9 +310,9 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
 
             {/* Add/Edit form modal */}
             {showForm && (
-                <div style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,0.6)", backdropFilter:"blur(8px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}
+                <div role="dialog" aria-modal="true" aria-label={L("Recette","Recipe")} style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,0.6)", backdropFilter:"blur(8px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}
                      onClick={e=>{ if(e.target===e.currentTarget){setShowForm(false);setEditId(null);} }}>
-                    <div style={{ background:t.card, border:`1px solid ${t.cardBdr}`, borderRadius:20, padding:"24px 26px", width:"100%", maxWidth:520, maxHeight:"85vh", overflowY:"auto", display:"grid", gap:14 }}>
+                    <div style={{ background:t.pane, border:`1px solid ${t.cardBdr}`, borderRadius:20, padding:"24px 26px", width:"100%", maxWidth:520, maxHeight:"85vh", overflowY:"auto", display:"grid", gap:14 }}>
                         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
                             <span style={{ fontSize:15, fontWeight:700, color:t.text }}>{editId?tr("edit_recipe"):tr("recipe_new_title")}</span>
                             <button onClick={()=>{setShowForm(false);setEditId(null);}} style={{ background:"none",border:"none",cursor:"pointer",color:t.textDim,fontSize:18 }}>✕</button>
@@ -311,6 +335,11 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
                         </div>
 
                         <input value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder={tr("recipe_name_ph")} style={{ ...s.input, fontSize:14, fontWeight:600 }} />
+
+                        <div>
+                            <div style={{ fontSize:11, color:t.textDim, marginBottom:6 }}>{L("Catégorie du carnet","Notebook section")}</div>
+                            <KindPicker value={form.kind} onChange={kind=>setForm(f=>({ ...f, kind }))} ink={t.text} />
+                        </div>
 
                         {/* Tags */}
                         <div>

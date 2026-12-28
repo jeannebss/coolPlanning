@@ -3,7 +3,24 @@ import { L, _LANG } from "./i18n.js";
 // ── RecipesView ───────────────────────────────────────────────────────────────
 
 export const RECIPE_TAGS = [["⚡","Rapide"],["🌱","Végé"],["🎉","Festif"],["💰","Budget"],["👌","Facile"],["🌶️","Épicé"],["🥗","Healthy"]];
-export const RECIPE_EMOJIS = ["🍝","🥗","🍲","🥘","🍛","🍜","🥩","🐟","🍕","🥪","🌮","🥞","🍳","🥚","🍱","🥣","🥧","🍰"];
+export const RECIPE_EMOJIS = ["🍝","🥗","🍲","🥘","🍛","🍜","🥩","🐟","🍕","🥪","🌮","🥞","🍳","🥚","🍱","🥣","🥧","🍰","🧁","🍪","🥐","🧀","🍹","🍸","🥤","☕"];
+
+// recipe.kind = one of these ids (none: not sorted yet). [id, icon, label, colour of its tab]
+export const RECIPE_KINDS = () => [
+    ["starter", "🧀", L("Apéro & entrées", "Nibbles & starters"), "#cfe0c3"],
+    ["main",    "🍝", L("Plats", "Mains"), "#f4b6c4"],
+    ["side",    "🥗", L("À-côtés & sauces", "Sides & sauces"), "#d9d3ef"],
+    ["dessert", "🍰", L("Desserts", "Desserts"), "#fbd3b4"],
+    ["bakery",  "🥐", L("Petit-déj & goûter", "Breakfast & snacks"), "#f3df9f"],
+    ["drink",   "🍹", L("Cocktails & boissons", "Cocktails & drinks"), "#bfdfe3"],
+];
+export const UNSORTED = () => ["", "🏷️", L("À classer", "To sort"), "#e6d8d3"];
+export const kindOf = r => RECIPE_KINDS().find(k => k[0] === r.kind) || UNSORTED();
+// Recipes in the order of the notebook: by kind, then by name (the unsorted ones last)
+export function sortByKind(recipes) {
+    const rank = r => { const i = RECIPE_KINDS().findIndex(k => k[0] === r.kind); return i < 0 ? 99 : i; };
+    return [...recipes].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr"));
+}
 
 // ── Recipes helpers (portions, shopping list, meal slots) ────────────────────
 
