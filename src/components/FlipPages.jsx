@@ -8,7 +8,7 @@ export function FlipPages({ spread, flip, render, height }) {
     const face = extra => ({ position:"absolute", inset:0, backfaceVisibility:"hidden", overflow:"hidden", ...extra });
     return (
         <div style={{ padding:"10px 12px 14px", borderRadius:14, background:"linear-gradient(120deg,#7d1a3c,#4a0f26)", boxShadow:"0 34px 60px -30px rgba(0,0,0,0.8)" }}>
-            <div style={{ position:"relative", height, display:"grid", gridTemplateColumns:"1fr 1fr", perspective:2200, borderRadius:6 }}>
+            <div style={{ position:"relative", height, display:"grid", gridTemplateColumns:"1fr 1fr", perspective:6000, overflow:"clip", overflowClipMargin:"8px", borderRadius:6 }}>
                 <div style={{ position:"relative", overflow:"hidden", borderRadius:"6px 0 0 6px" }}>{render(left, "left", !!flip)}</div>
                 <div style={{ position:"relative", overflow:"hidden", borderRadius:"0 6px 6px 0" }}>{render(right, "right", !!flip)}</div>
                 {flip && (

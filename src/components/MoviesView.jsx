@@ -177,7 +177,7 @@ export function MoviesView({ movies, onAdd, onRemove, onSetStatus, onReorder, on
 const Wall = ({ children }) => <ul style={{ listStyle:"none", margin:0, padding:"6px 2px", display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(148px,1fr))", gap:"24px 20px" }}>{children}</ul>;
 
 // The poster: her own picture, or one drawn in the colours of the app
-function Poster({ movie, onOpen }) {
+export function Poster({ movie, onOpen }) {
     const { sky, glow, land, ink, scene } = posterLook(movie.id);
     // sized so that the longest word fits on one line
     const size = Math.min(movie.title.length > 16 ? 13 : 16, 140 / Math.max(...movie.title.split(/\s+/).map(w => w.length)));

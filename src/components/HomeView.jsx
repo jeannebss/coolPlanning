@@ -8,6 +8,7 @@ import { eventsOn } from "../lib/agenda.js";
 import { catCol } from "../lib/categories.js";
 import { L } from "../lib/i18n.js";
 import { memoryOf } from "../lib/journal.js";
+import { FONT_EM } from "../lib/theme.js";
 
 // ── HomeView: the main page — what matters today, at a glance ─────────────────
 // Detailed planning (stats, filters, timeline, journal…) lives in the Week tab.
@@ -123,6 +124,14 @@ export function HomeView({ h, s, t }) {
     return (
         <div className="fi">
             <DayHero name={h.name} onQuickAdd={h.onQuickAdd} t={t} />
+            {h.retro && (
+                <section aria-label={L(`Ta rétro ${h.retro.year}`, `Your ${h.retro.year} in review`)} className="up" style={{ display:"flex", alignItems:"center", gap:"14px 26px", flexWrap:"wrap", marginBottom:16, padding:"18px 24px", borderRadius:24, background:"linear-gradient(100deg,#6e1f42,#b24d72 55%,#e9a184)", color:"#fff" }}>
+                    <span style={{ font:`400 54px/0.9 ${FONT_EM}`, letterSpacing:"-0.04em" }}>{h.retro.year}</span>
+                    <span style={{ flex:"1 1 220px", font:`400 21px/1.3 ${FONT_EM}` }}>{L("Ton année est prête à être racontée.", "Your year is ready to be told.")}</span>
+                    <button type="button" onClick={h.retro.onOpen} style={{ minHeight:42, padding:"0 20px", borderRadius:999, border:"none", background:"#fff3ee", color:"#5b1a38", fontSize:14, fontWeight:600, cursor:"pointer" }}>{L("Voir ma rétro", "See my year")}</button>
+                    <button type="button" onClick={h.retro.onHide} aria-label={L("Masquer (elle reste dans Bilan)", "Hide (it stays in Review)")} title={L("Masquer (elle reste dans Bilan)", "Hide (it stays in Review)")} style={{ width:36, height:36, border:"none", borderRadius:"50%", background:"rgba(74,16,40,0.35)", color:"#fff", cursor:"pointer" }}>✕</button>
+                </section>
+            )}
             {/* two independent columns: a short card (an empty day, say) lets the next one move up */}
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))", gap:16, alignItems:"start" }}>
                 <div style={{ display:"grid", gap:16 }}>

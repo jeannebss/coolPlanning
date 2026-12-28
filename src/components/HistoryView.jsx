@@ -6,7 +6,7 @@ import { AliveList } from "./SoulCards.jsx";
 import { EmptyState, SectionHeader } from "./common.jsx";
 import { CAT_ICONS } from "../lib/categories.js";
 import { L, _LANG, tr } from "../lib/i18n.js";
-import { getTodayKey, localDate, pc } from "../lib/utils.js";
+import { getTodayKey, getWeekLabel, localDate, pc } from "../lib/utils.js";
 
 // The few words around what was searched
 const excerpt = (text, q) => { const one = text.replace(/\s+/g, " "), i = Math.max(0, one.toLowerCase().indexOf(q) - 30); return (i ? "…" : "") + one.slice(i, i + 160); };
@@ -134,6 +134,26 @@ export function HistoryView({ data, openDay, onDeletePomodoro, onJournalChange, 
                     </div>
                 )}
             </div>
+
+            {/* Weekly reviews */}
+            {(() => {
+                const QS = [["q1","qa_accomplished"],["q2","qa_worked"],["q3","qa_differently"],["q4","qa_next"]];
+                const reviews = Object.entries(data.weekReviews||{}).filter(([,r]) => QS.some(([k]) => r[k] && (!q || r[k].toLowerCase().includes(q)))).sort(([a],[b]) => b.localeCompare(a));
+                if (!reviews.length) return null;
+                return (
+                    <div className="gc" style={s.card}>
+                        <SectionHeader label={tr("reviews_title")} count={`${reviews.length} ${reviews.length>1?tr("week_pl"):tr("week_sg")}`} open={openSections.reviews} onToggle={() => toggleSection("reviews")} t={t} />
+                        {openSections.reviews && <div style={{ padding:"14px 18px", display:"grid", gap:20 }}>
+                            {reviews.map(([wk, r]) => (
+                                <section key={wk}>
+                                    <h3 style={{ margin:"0 0 8px", fontSize:14, color:t.text }}>{getWeekLabel(wk)}</h3>
+                                    {QS.map(([k, lbl]) => r[k] && <p key={k} style={{ margin:"0 0 8px", fontSize:13, lineHeight:1.55, color:t.text, whiteSpace:"pre-wrap" }}><span style={{ color:t.textSub }}>{tr(lbl)}</span><br />{r[k]}</p>)}
+                                </section>
+                            ))}
+                        </div>}
+                    </div>
+                );
+            })()}
 
             {/* Pomodoro log */}
             {(() => {

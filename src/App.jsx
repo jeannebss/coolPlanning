@@ -1,5 +1,7 @@
 import { flushSync } from "react-dom";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { BackupSheet } from "./components/BackupSheet.jsx";
+import { Retro } from "./components/Retro.jsx";
 import { AnalyticsView } from "./components/AnalyticsView.jsx";
 import { BooksView } from "./components/BooksView.jsx";
 import { BudgetView } from "./components/BudgetView.jsx";
@@ -35,9 +37,10 @@ import { BUDGET_CATS_DATA, CATEGORIES, DEFAULT_BUDGET_CATS, DEFAULT_TASK_CATS, P
 import { DAILY_HABITS, DAYS_FR, MONTHS_FR, SCORE_MIN_L1, SCORE_MIN_L2, SCORE_MIN_L3, SCORE_TARGET, TAB_SHORTCUTS, WEEKLY_HABITS } from "./lib/constants.js";
 import { generatePDFHtml } from "./lib/exportPdf.js";
 import { L, _LANG, tr } from "./lib/i18n.js";
+import { isRetroSeason, retroYear } from "./lib/retro.js";
 import { LS_KEY, isValidAppData, load, loadFromFile, migrateData, save, sendRemote, stampData, writeLocal } from "./lib/storage.js";
 import { FONT_BODY, FONT_HEAD, SKINS, getTheme, makeCSS, mkS, themeVars } from "./lib/theme.js";
-import { habitOnDay, dateToKey, getMonthKey, getTodayKey, getWeekDays, getWeekKey, localDate, playDone, prevDayKey, toMonday, uid } from "./lib/utils.js";
+import { habitOnDay, dateToKey, getTodayKey, getWeekDays, getWeekKey, localDate, playDone, prevDayKey, toMonday, uid } from "./lib/utils.js";
 
 // Seasonal snow (December → February), positions drawn once at load
 const FLAKES = Array.from({ length:26 }, () => ({ x:(Math.random()*100).toFixed(1), s:(2+Math.random()*3).toFixed(1), t:(16+Math.random()*18).toFixed(1), d:(-Math.random()*30).toFixed(1) }));
@@ -77,6 +80,8 @@ export default function App() {
     const [skin,        setSkin]        = useState(() => { try { return localStorage.getItem("skin") || "bordeaux"; } catch { return "bordeaux"; } });
     const [showTheme,   setShowTheme]   = useState(false);
     const [showMore,    setShowMore]    = useState(false);
+    const [retro,       setRetro]       = useState(null);     // year being looked back at
+    const [showBackup,  setShowBackup]  = useState(false);
     const [noted,       setNoted]       = useState(null);   // { lines, prev } after a quick add
     const [cele,        setCele]        = useState(null);   // star count when today starts to shine
     const [undo,        setUndo]        = useState(null);
@@ -111,7 +116,6 @@ export default function App() {
     const updateSettings  = patch      => persist({ ...data, settings: { ...getSettings(), ...patch } });
 
     const weekKey  = getWeekKey();
-    const monthKey = getMonthKey();
     const weekDays = getWeekDays(weekKey);
     const todayKey = getTodayKey();
     const sideWeekStart = (() => { const d = localDate(weekKey); d.setDate(d.getDate() + sideWeekOff*7); return dateToKey(d); })();
@@ -1024,6 +1028,7 @@ const hasDoingTask = useMemo(
                             </div>
                             <MoreMenu open={showMore} onOpen={v=>{ setShowMore(v); if (v) setShowTheme(false); }} btnStyle={btnStyle(showMore)} t={t} items={[
                                 ["💾", L("Sauvegarder une copie","Save a copy"), L("Un fichier avec tout, à garder","One file with everything, to keep"), exportData],
+                                ["🛟", L("Copie de secours","Backup copy"), data.settings?.backupDir ? L("Automatique","Automatic") : L("Sur une clé USB, toute seule","On a USB stick, by itself"), ()=>setShowBackup(true)],
                                 ["📂", L("Reprendre une copie","Load a copy"), L("Remplace ce qui est affiché","Replaces what is shown"), ()=>importRef.current?.click()],
                                 ["📊", L("Tableau pour Excel","Table for Excel"), L("Tes tâches en CSV","Your tasks as CSV"), exportCSV],
                                 ["🖨️", L("Version à imprimer","Printable version"), L("PDF ou papier","PDF or paper"), exportPDF],
@@ -1046,6 +1051,7 @@ const hasDoingTask = useMemo(
                                 weekStrip:<WeekView data={data} selectedDay={selectedDay} todayKey={todayKey} getCourseSessions={getCourseSessions} onSelectDay={setSelectedDay} s={s} t={t} /> }}
                             s={s} t={t} />}
                         {tab==="home"      && <HomeView s={s} t={t} h={{
+                            retro:isRetroSeason() && data.settings?.retroHidden!==retroYear() ? { year:retroYear(), onOpen:()=>setRetro(retroYear()), onHide:()=>setSettingsNow({ retroHidden:retroYear() }) } : null,
                             name:data.settings?.name, onQuickAdd:text=>quickAdd(text, todayKey), dayKey:todayKey, data,
                             goals:getDayGoals(todayKey), soft:!!data.softDays?.[todayKey], onToggleSoft:()=>toggleSoftDay(todayKey),
                             onCheck:g=>checkGoal(todayKey, g), onStart:id=>toggleDayGoal(todayKey, id),
@@ -1079,14 +1085,16 @@ const hasDoingTask = useMemo(
                         {tab==="habits"    && <HabitsView weekDone={getWeekHabits(getWeekKey(new Date(selectedDay+"T12:00:00")))} dayDone={getDayHabits(selectedDay)} onToggleWeek={id=>toggleWeekHabit(id,getWeekKey(new Date(selectedDay+"T12:00:00")))} onToggleDay={id=>toggleDayHabit(selectedDay,id)} habitsData={data.habits} weekKey={getWeekKey(new Date(selectedDay+"T12:00:00"))} selectedDay={selectedDay} weeklyHabits={getWeeklyHabitsList()} dailyHabits={getDailyHabitsList()} onAddWeekly={addWeeklyHabit} onRemoveWeekly={removeWeeklyHabit} onUpdateWeekly={updateWeeklyHabit} onReorderWeekly={reorderWeeklyHabits} onAddDaily={addDailyHabit} onRemoveDaily={removeDailyHabit} onUpdateDaily={updateDailyHabit} onReorderDaily={reorderDailyHabits} s={s} t={t} />}
                         {tab==="todo"      && <TodoView items={getTodoItems()} done={data.todoDone||[]} onDone={finishTodo} onRestore={restoreTodo} onForget={id=>removeWithUndo("todoDone",id,x=>x.text)} projects={getProjects().filter(p=>!p.archived)} onAdd={addTodoItem} onRemove={removeTodoItem} onUpdate={updateTodoItem} onScheduleToDay={scheduleTodoToDay} s={s} t={t} />}
                         {tab==="todo"      && <div style={{ marginTop:28 }}><NotesPanel notes={getNotes()} onAdd={addNote} onToggle={toggleNote} onRemove={removeNote} onClearDone={clearDoneNotes} s={s} t={t} /></div>}
-                        {tab==="bilan"     && <div role="tablist" style={{ display:"inline-flex", padding:3, borderRadius:999, border:`1px solid ${t.inpBdr}`, background:t.card, marginBottom:16 }}>
+                        {tab==="bilan"     && <div style={{ display:"flex", alignItems:"center", gap:12, flexWrap:"wrap", marginBottom:16 }}><div role="tablist" style={{ display:"inline-flex", padding:3, borderRadius:999, border:`1px solid ${t.inpBdr}`, background:t.card  }}>
                             {[["history",L("📝 Historique","📝 History")],["analytics",L("📈 Statistiques","📈 Stats")]].map(([id,lbl]) => (
                                 <button key={id} type="button" role="tab" aria-selected={bilanSub===id} onClick={()=>setBilanSub(id)}
                                         style={{ padding:"8px 18px", borderRadius:999, border:"none", background:bilanSub===id?t.btn:"transparent", color:bilanSub===id?t.btnInk:t.textSub, fontWeight:600, fontSize:13, cursor:"pointer" }}>{lbl}</button>
                             ))}
+                        </div>
+                            <button type="button" className="pill" onClick={()=>setRetro(retroYear())} style={{ marginLeft:"auto", minHeight:40, padding:"0 18px", borderRadius:999, border:"none", background:"linear-gradient(100deg,#8c2855,#d9778f 60%,#f2b89a)", color:"#fff", fontSize:14, fontWeight:600, cursor:"pointer" }}>{L("Ta rétro","Your")} {retroYear()}{L(""," in review")}</button>
                         </div>}
                         {tab==="bilan" && bilanSub==="history" && <HistoryView data={data} openDay={journalDay} onMood={setDayMood} onDeletePomodoro={deletePomodoro} onJournalChange={(dk,tx)=>setDayJournal(dk,tx)} onRemoveAlive={id=>persist({ ...data, alive:(data.alive||[]).filter(m=>m.id!==id) })} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} s={s} t={t} />}
-                        {tab==="bilan" && bilanSub==="analytics" && <AnalyticsView data={data} weekKey={weekKey} monthKey={monthKey} dailyHabitsCount={getDailyHabitsList().length} journal={data.journal||{}} weekReviews={data.weekReviews||{}} pomodoro={data.pomodoro||{}} settings={getSettings()} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} t={t} s={s} />}
+                        {tab==="bilan" && bilanSub==="analytics" && <AnalyticsView data={data} onDeleteGoal={(dk,id)=>removeDayGoal(dk,id)} onOpenJournal={()=>setBilanSub("history")} s={s} t={t} />}
                         {tab==="recipes"   && <RecipesView recipes={getRecipes()} hasRoom={hasRoom} meals={data.meals||{}} shopping={data.shopping||{}} onAdd={addRecipe} onUpdate={updateRecipe} onDelete={deleteRecipe} onAddMeal={addMeal} onRemoveMeal={removeMeal} onUpdateShopping={patch=>persist({ ...data, shopping:{ ...(data.shopping||{}), ...patch } })} s={s} t={t} />}
                         {tab==="travel"    && <Suspense fallback={null}><TravelView travel={data.travel||{}} onChange={patch=>persist({ ...data, travel:{ ...(data.travel||{}), ...patch } })} s={s} t={t} /></Suspense>}
                         {tab==="movies"    && <MoviesView movies={getMovies()} hasRoom={hasRoom} onAdd={addMovie} onRemove={removeMovie} onSetStatus={setMovieStatus} onReorder={reorderMovies} onUpdate={updateMovie} s={s} t={t} />}
@@ -1098,6 +1106,9 @@ const hasDoingTask = useMemo(
                         {tab==="budget"    && <BudgetView expenses={getBudgetExpenses()} contributions={getBudgetContribs()} reimbursements={getBudgetReimbs()} settings={getBudgetSettings()} onAddExpense={addBudgetExpense} onUpdateExpense={updateBudgetExpense} onDeleteExpense={deleteBudgetExpense} onAddContribution={addBudgetContrib} onDeleteContribution={deleteBudgetContrib} onUpdateSettings={updateBudgetSettings} onAddReimb={addBudgetReimb} onDeleteReimb={deleteBudgetReimb} visible={budgetVisible} onShow={()=>setBudgetVisible(true)} onHide={()=>setBudgetVisible(false)} s={s} t={t} />}
                     </div>
                 </div>
+
+                {retro && <Retro data={data} year={retro} onClose={()=>setRetro(null)} onNext={()=>{ setRetro(null); setOpenGoal(null); setTab("goals"); }} />}
+                {showBackup && <BackupSheet dir={data.settings?.backupDir || ""} onDir={dir=>setSettingsNow({ backupDir:dir })} onClose={()=>setShowBackup(false)} />}
 
                 {/* ── Search overlay ── */}
                 {showSearch && (

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { CookingMode } from "./CookingMode.jsx";
 import { CardTitle, GlassCard } from "./DayExtras.jsx";
 import { Dish } from "./Dish.jsx";
+import { FridgeSheet } from "./FridgeSheet.jsx";
 import { PaperSheet } from "./PaperSheet.jsx";
 import { PhotoPick } from "./PhotoPick.jsx";
 import { RecipeBook } from "./RecipeBook.jsx";
@@ -185,6 +186,7 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
     const lastCooked  = r => [cookedStats[r.id]?.last, r.lastCooked].filter(Boolean).sort().pop();
     const shownServings = r => portions[r.id] || r.servings || null;
     const [query, setQuery]       = useState("");
+    const [showFridge, setShowFridge] = useState(false);
     const [showForm, setShowForm] = useState(false);
     const [editId, setEditId]     = useState(null);
 
@@ -247,6 +249,7 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
                             const id = randomItem(filtered).id; if (mode === "book") setBookAt(id); else setOpenId(id);
                         }}
                         style={{ padding:"9px 12px", borderRadius:10, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:14, cursor:"pointer" }}>🎲</button>
+                <button type="button" onClick={()=>setShowFridge(true)} style={{ padding:"9px 14px", borderRadius:10, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, fontSize:13, fontWeight:700, cursor:"pointer", whiteSpace:"nowrap" }}>🧊 {L("Mon frigo","My fridge")}</button>
                 <button onClick={()=>setShowShopping(v=>!v)}
                         style={{ padding:"9px 14px", borderRadius:10, border:`1px solid ${showShopping?"rgba(249,115,22,0.5)":t.inpBdr}`, background:showShopping?"rgba(249,115,22,0.12)":"transparent", color:showShopping?col:t.textSub, fontSize:13, fontWeight:700, cursor:"pointer", whiteSpace:"nowrap" }}>
                     🛒 {L("Courses","Shopping")}
@@ -294,6 +297,7 @@ export function RecipesView({ hasRoom, recipes, meals, shopping, onAdd, onUpdate
             {mode === "book" && weekMenu}
         </div>
 
+            {showFridge && !opened && <FridgeSheet recipes={recipes} fridge={shopping.fridge||[]} onFridge={fridge=>onUpdateShopping({ fridge })} onOpen={setOpenId} onClose={()=>setShowFridge(false)} />}
             {opened && <RecipeSheet recipe={opened} servings={shownServings(opened)} onServings={n=>setPortions(p=>({ ...p, [opened.id]:n }))} cooked={cookedCount(opened)} last={lastCooked(opened)} days={planDays} meals={meals} hasRoom={hasRoom}
                                     onKind={kind=>onUpdate(opened.id,{ kind })} onPhoto={photo=>onUpdate(opened.id,{ photo })} onCook={()=>{ setOpenId(null); setCooking(opened.id); }} onCooked={()=>onUpdate(opened.id,{ cookedExtra:(opened.cookedExtra||0)+1, lastCooked:today })}
                                     onPlan={(dk, slot)=>planMeal(opened, dk, slot)} onEdit={()=>{ setOpenId(null); openEdit(opened); }} onDelete={()=>{ setOpenId(null); onDelete(opened.id); }} onClose={()=>setOpenId(null)} />}

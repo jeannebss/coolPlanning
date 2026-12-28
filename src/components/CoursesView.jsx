@@ -1,25 +1,12 @@
 import { useState } from "react";
 import { COURSE_COLORS, DAYS_FR, EXAM_TYPES, TIMETABLE_TYPES } from "../lib/constants.js";
-import { courseGrade, gradeColor } from "../lib/courses.js";
-import { GradeParts } from "./GradeParts.jsx";
+import { CourseCover, CourseNotebook } from "./CourseBook.jsx";
 import { SemestersPanel } from "./SemestersPanel.jsx";
 import { L, _LANG, tr } from "../lib/i18n.js";
-import { dateToKey, getTodayKey, localDate, relDayLabel, tSlot, toMonday, uid } from "../lib/utils.js";
+import { FONT_EM } from "../lib/theme.js";
+import { dateToKey, getTodayKey, localDate, toMonday, uid } from "../lib/utils.js";
 
-// ── ChecklistAddItem ──────────────────────────────────────────────────────────
-
-function ChecklistAddItem({ examId, checklist, onUpdateExam, s }) {
-    const [text, setText] = useState("");
-    return (
-        <input
-            style={{ ...s.input, width:"100%", fontSize:11, padding:"4px 8px", marginTop:4 }}
-            value={text}
-            onChange={e=>setText(e.target.value)}
-            onKeyDown={e=>{ if(e.key==="Enter"&&text.trim()){ onUpdateExam(examId,{checklist:[...checklist,{id:uid(),text:text.trim(),done:false}]}); setText(""); } }}
-            placeholder={tr("add_step_ph")}
-        />
-    );
-}
+// ── Courses: a shelf of notebooks, one of them open ───────────────────────────
 
 export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpdateCourse, onDeleteCourse, onToggleSession, onAddExam, onPlanRevisions, onUpdateExam, onDeleteExam, data, semesters, sem, s, t }) {
     const [editingExam, setEditingExam] = useState(null);
@@ -97,7 +84,7 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
         setShowCourse(false); resetCourse();
     };
     const resetExamForm = () => { setShowExam(false); setEditingExam(null); setEName(""); setEDate(""); setELoc(""); setENote(""); setECid(""); setEGrade(""); setEWeight(""); setEPlanRev(true); };
-    const openNewExam = () => { resetExamForm(); setShowExam(true); };
+    const openNewExam = courseId => { resetExamForm(); setECid(courseId || ""); setShowExam(true); };
     const openEditExam = exam => {
         setEditingExam(exam); setEName(exam.name); setECid(exam.courseId||""); setEDate(exam.date); setETime(exam.time||"08:00");
         setEType(exam.type||"exam"); setELoc(exam.location||""); setENote(exam.note||"");
@@ -113,223 +100,56 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
     };
 
     return (
-        <div className="fi">
-            {/* Upcoming exams */}
-            {upcoming.length>0 && (
-                <div className="gc" style={{ ...s.card, marginBottom:18 }}>
-                    <div style={s.cardHead}>
-                        <span style={s.cardTitle}>{tr("upcoming_dl")}</span>
-                        <button onClick={openNewExam} style={{ fontSize:11, padding:"4px 12px", borderRadius:8, border:"1px solid rgba(var(--acc),0.4)", background:"rgba(var(--acc),0.1)", color:"rgb(var(--acc-hi))", cursor:"pointer" }}>{tr("add_exam_btn")}</button>
-                    </div>
-                    <div style={{ padding:"10px 14px", display:"flex", flexDirection:"column", gap:6 }}>
-                        {upcoming.map(exam=>{
-                            const et=EXAM_TYPES.find(e=>e.id===exam.type), course=courses.find(c=>c.id===exam.courseId);
-                            const diff=Math.round((new Date(exam.date+"T12:00:00")-new Date(today+"T12:00:00"))/86400000);
-                            const urg=diff===0?"#f87171":diff<=3?"#f97316":diff<=7?"#fbbf24":"#34d399";
-                            return (
-                                <div key={exam.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 12px", borderRadius:10, background:urg+"0e", border:`1px solid ${urg}33` }}>
-                                    <span style={{ fontSize:15 }}>{et?.emoji||"📋"}</span>
-                                    <div style={{ flex:1, minWidth:0 }}>
-                                        <div style={{ fontSize:12, fontWeight:700, color:t.text }}>{exam.name}</div>
-                                        {course&&<div style={{ fontSize:10, color:course.color }}>{course.emoji} {course.name}</div>}
-                                        {exam.location&&<div style={{ fontSize:10, color:t.textDim }}>📍 {exam.location}</div>}
-                                    </div>
-                                    <div style={{ textAlign:"right", flexShrink:0 }}>
-                                        <div style={{ fontSize:11, fontWeight:700, color:urg }}>{diff===0?tr("course_today"):diff===1?tr("course_tomorrow"):`${tr("course_in")} ${diff}${tr("course_days")}`}</div>
-                                        <div style={{ fontSize:10, color:t.textDim }}>{new Date(exam.date+"T12:00:00").toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"short"})}{exam.time&&` · ${exam.time}`}</div>
-                                        {(exam.checklist||[]).length>0 && (
-                                            <div style={{ fontSize:9, color:t.textDim, marginTop:2 }}>
-                                                {exam.checklist.filter(i=>i.done).length}/{exam.checklist.length} {tr("steps_lbl").toLowerCase()}
-                                            </div>
-                                        )}
-                                    </div>
-                                    <button onClick={()=>openEditExam(exam)} title={L("Modifier","Edit")} style={{ ...s.delBtn, color:t.textSub, opacity:0.5 }}>✏️</button>
-                                    <button onClick={()=>onDeleteExam(exam.id)} className="db" style={{ ...s.delBtn, opacity:0.3 }}>✕</button>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
+        <>
+        <div className="fi" style={{ display:"grid", gap:22 }}>
+            {/* what is coming, as calendar leaves */}
+            <section aria-label={L("Échéances à venir","Coming up")} style={{ display:"flex", gap:12, flexWrap:"wrap", alignItems:"stretch" }}>
+                {upcoming.map(exam => {
+                    const course = courses.find(c=>c.id===exam.courseId), d = localDate(exam.date), diff = Math.round((d - localDate(today)) / 86400000);
+                    const when = diff===0 ? tr("course_today") : diff===1 ? tr("course_tomorrow") : `${tr("course_in")} ${diff} ${L("jours","days")}`;
+                    return (
+                        <div key={exam.id} style={{ position:"relative", display:"flex", borderRadius:6, overflow:"hidden", background:"#fffaf4", color:"#4a1830", boxShadow:"0 16px 26px -18px rgba(0,0,0,0.75)" }}>
+                            <button type="button" onClick={()=>openEditExam(exam)} title={L("Modifier","Edit")} style={{ display:"flex", padding:0, border:"none", background:"none", color:"inherit", fontFamily:"inherit", textAlign:"left", cursor:"pointer" }}>
+                                <span style={{ width:64, display:"grid", alignContent:"center", justifyItems:"center", padding:"10px 0", background: diff<=3 ? "#c2455f" : course ? `color-mix(in srgb, ${course.color} 45%, #6e1f42)` : "#6e1f42", color:"#fff" }}>
+                                    <span style={{ font:`400 30px/1 ${FONT_EM}` }}>{d.getDate()}</span><span style={{ fontSize:12 }}>{d.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{ month:"short" })}</span>
+                                </span>
+                                <span style={{ display:"grid", gap:3, alignContent:"center", padding:"12px 40px 12px 14px", maxWidth:240 }}>
+                                    <span style={{ fontSize:15, fontWeight:600, overflowWrap:"anywhere" }}>{exam.name}</span>
+                                    <span style={{ fontSize:12, color:"#7c4a60" }}>{[course?.name, when, exam.time, exam.location].filter(Boolean).join(" · ")}</span>
+                                </span>
+                            </button>
+                            <button type="button" onClick={()=>onDeleteExam(exam.id)} aria-label={L(`Supprimer ${exam.name}`,`Delete ${exam.name}`)} style={{ position:"absolute", top:4, right:4, width:28, height:28, border:"none", background:"none", color:"#7c4a60", fontSize:13, cursor:"pointer" }}>✕</button>
+                        </div>
+                    );
+                })}
+                <button type="button" onClick={()=>openNewExam()} style={{ minHeight:62, padding:"0 18px", borderRadius:6, border:`1.5px dashed ${t.inpBdr}`, background:"transparent", color:t.text, fontSize:14, cursor:"pointer" }}>+ {L("Examen ou rendu","Exam or deadline")}</button>
+            </section>
+
+            {/* the shelf */}
+            {(() => {
+                const over = c => isCourseEnded(c) && !hasFutureExam(c.id), active = courses.filter(c=>!over(c)), past = courses.filter(over);
+                const cover = c => <CourseCover key={c.id} course={c} exams={exams} pct={pct(c)} upToDate={isUpToDate(c)} study={studyMinsByCourse[c.id] ? fmtStudy(studyMinsByCourse[c.id]) : ""} faded={over(c)} open={c.id===selId} onOpen={()=>setSelId(c.id===selId ? null : c.id)} />;
+                return (
+                    <section aria-label={L("Mes cahiers","My notebooks")} style={{ display:"flex", gap:20, flexWrap:"wrap", alignItems:"flex-end" }}>
+                        {active.map(cover)}
+                        <button type="button" onClick={()=>{ resetCourse(); setShowCourse(true); }} style={{ width:168, height:214, borderRadius:"5px 12px 12px 5px", border:`1.5px dashed ${t.inpBdr}`, background:"transparent", color:t.text, fontSize:15, cursor:"pointer", display:"grid", placeContent:"center", gap:8 }}><span aria-hidden="true" style={{ fontSize:30, fontWeight:300 }}>+</span>{L("Nouveau cahier","New notebook")}</button>
+                        {past.map(cover)}
+                    </section>
+                );
+            })()}
+
+            {sel && <CourseNotebook key={sel.id} course={sel} exams={exams} progress={courseProgress?.[sel.id]} study={studyMinsByCourse[sel.id] ? fmtStudy(studyMinsByCourse[sel.id]) : ""} onUpdateCourse={onUpdateCourse} onToggleSession={onToggleSession}
+                onEdit={()=>{ setEditCourse(sel); setCName(sel.name); setCColor(sel.color); setCEmoji(sel.emoji); setCCreds(sel.credits); setCStart(sel.semesterStart||""); setCWeeks(sel.totalWeeks); setCSlots([...(sel.timetable||[])]); setShowCourse(true); }}
+                onDelete={()=>{ onDeleteCourse(sel.id); setSelId(null); }} onNewExam={()=>openNewExam(sel.id)} onEditExam={openEditExam} onUpdateExam={onUpdateExam} onPlanRevisions={onPlanRevisions} />}
 
             <SemestersPanel semesters={semesters} current={sem.current} courses={courses} exams={exams} onEndSemester={sem.onEnd} onUpdateCurrent={sem.onUpdateCurrent}
                             onUpdateArchivedCourse={sem.onUpdateArchivedCourse} onDeleteSemester={sem.onDelete} onUpdateSemester={sem.onUpdate} s={s} t={t} />
-
-            <div style={{ display:"grid", gridTemplateColumns:"220px 1fr", gap:18, alignItems:"start" }}>
-                {/* Left: course list */}
-                <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-                    <button className="bg" onClick={()=>{ resetCourse(); setShowCourse(true); }} style={{ ...s.addBtn, width:"100%", fontSize:12, marginBottom:2 }}>{tr("new_course")}</button>
-                    {!upcoming.length&&<button onClick={openNewExam} style={{ width:"100%",padding:"7px",borderRadius:10,border:"1px dashed rgba(var(--acc),0.3)",background:"transparent",color:"rgb(var(--acc))",fontSize:11,cursor:"pointer" }}>{tr("add_deadline")}</button>}
-                    {(() => {
-                        const active = courses.filter(c=>!isCourseEnded(c)||hasFutureExam(c.id));
-                        const hist   = courses.filter(c=>isCourseEnded(c)&&!hasFutureExam(c.id));
-                        const renderCard = (course) => {
-                            const p=pct(course), isSel=course.id===selId, upToDate=isUpToDate(course), ended=isCourseEnded(course);
-                            return (
-                                <button key={course.id} onClick={()=>setSelId(course.id)} style={{ padding:"10px 12px", borderRadius:10, border:`1px solid ${isSel?course.color+"55":upToDate?"rgba(52,211,153,0.3)":t.cardBdr}`, background:isSel?course.color+"18":ended?"transparent":t.card, cursor:"pointer", textAlign:"left", transition:"all 0.15s", opacity:ended?0.7:1 }}>
-                                    <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                                        <span style={{ fontSize:16 }}>{course.emoji}</span>
-                                        <div style={{ flex:1, minWidth:0 }}>
-                                            <div style={{ fontSize:12, fontWeight:600, color:isSel?course.color:ended?t.textSub:t.text, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{course.name}</div>
-                                            <div style={{ fontSize:10, color:t.textDim }}>{course.credits} {tr("ects_lbl")} · {p}%{studyMinsByCourse[course.id]?` · 🍅 ${fmtStudy(studyMinsByCourse[course.id])}`:""}</div>
-                                        </div>
-                                        {upToDate && <span title={tr("up_to_date")} style={{ fontSize:13, color:"#34d399", flexShrink:0 }}>✓</span>}
-                                    </div>
-                                    <div style={{ marginTop:6, height:3, borderRadius:2, background:t.progressBg }}><div className="pb" style={{ height:"100%", width:`${p}%`, background:upToDate?"#34d399":course.color, borderRadius:2 }}/></div>
-                                </button>
-                            );
-                        };
-                        return (
-                            <>
-                                {active.map(renderCard)}
-                                {!active.length&&!hist.length&&<div style={{ textAlign:"center", color:t.textDim, fontSize:12, padding:"20px 10px" }}>{tr("add_subjects")}</div>}
-                                {hist.length>0&&(
-                                    <div style={{ marginTop:6 }}>
-                                        <div style={{ fontSize:9, color:t.textTiny, fontWeight:700, textTransform:"uppercase", letterSpacing:"0.8px", padding:"8px 4px 4px" }}>{tr("hdr_history")} ({hist.length})</div>
-                                        {hist.map(renderCard)}
-                                    </div>
-                                )}
-                            </>
-                        );
-                    })()}
-                </div>
-
-                {/* Right: selected course */}
-                {sel ? (
-                    <div className="gc" style={s.card}>
-                        <div style={{ ...s.cardHead, gap:8 }}>
-                            <span style={{ fontSize:20 }}>{sel.emoji}</span>
-                            <span style={{ ...s.cardTitle, flex:1, fontSize:14, fontWeight:700, color:sel.color }}>{sel.name}</span>
-                            <span style={{ fontSize:11, color:t.textDim }}>{sel.credits} {tr("ects_lbl")} · {sel.totalWeeks} {tr("weeks_short")}</span>
-                            {studyMinsByCourse[sel.id]>0 && <span style={{ fontSize:11, padding:"2px 8px", borderRadius:20, background:"rgba(168,139,250,0.12)", color:"rgb(var(--acc-mid))", border:"1px solid rgba(168,139,250,0.3)" }}>🍅 {fmtStudy(studyMinsByCourse[sel.id])}</span>}
-                            <button onClick={()=>{ setEditCourse(sel); setCName(sel.name); setCColor(sel.color); setCEmoji(sel.emoji); setCCreds(sel.credits); setCStart(sel.semesterStart||""); setCWeeks(sel.totalWeeks); setCSlots([...(sel.timetable||[])]);  setShowCourse(true); }}
-                                    style={{ fontSize:11, padding:"3px 9px", borderRadius:7, border:`1px solid ${t.inpBdr}`, background:"transparent", color:t.textSub, cursor:"pointer" }}>✏️</button>
-                            <button onClick={()=>{ onDeleteCourse(sel.id); setSelId(courses.find(c=>c.id!==sel.id)?.id||null); }} className="db" style={{ ...s.delBtn, opacity:0.4, fontSize:14 }}>🗑</button>
-                        </div>
-                        {(()=>{
-                            const computed = courseGrade({ ...sel, grade:null }, exams);
-                            const g = courseGrade(sel, exams);
-                            return (
-                                <div style={{ padding:"8px 14px", borderBottom:`1px solid ${t.divider}`, display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", fontSize:12, color:t.textSub }}>
-                                    🎯 {L("Note finale","Final grade")}
-                                    <input key={sel.id} type="number" min="1" max="6" step="0.25" defaultValue={sel.grade ?? ""} placeholder={computed != null ? computed.toFixed(2) : "—"}
-                                           onBlur={e=>onUpdateCourse(sel.id,{ grade: e.target.value==="" ? null : Number(e.target.value) })}
-                                           style={{ ...s.input, width:80, padding:"4px 8px", fontSize:13, fontWeight:700, color:gradeColor(g) }} />
-                                    <span style={{ fontSize:11, color:t.textDim }}>
-                                        {sel.grade == null && computed != null ? ((sel.gradeParts||[]).some(p=>p.grade!=null) ? L("calculée à partir de la composition ci-dessous","computed from the breakdown below") : L("calculée à partir des notes d'examens","computed from exam grades")) : L("sur 6 — laisse vide pour la calculer (composition ou examens)","out of 6 — leave empty to compute it (breakdown or exams)")}
-                                    </span>
-                                </div>
-                            );
-                        })()}
-                        <GradeParts key={sel.id} course={sel} onUpdateCourse={onUpdateCourse} s={s} t={t} />
-                        {(sel.timetable?.length||0)>0&&(
-                            <div style={{ padding:"8px 14px", borderBottom:`1px solid ${t.divider}`, display:"flex", flexWrap:"wrap", gap:5 }}>
-                                {sel.timetable.map(slot=>(
-                                    <span key={slot.id} style={{ fontSize:10, padding:"3px 9px", borderRadius:8, background:sel.color+"20", color:sel.color, border:`1px solid ${sel.color}40` }}>
-                    {DAYS_FR[slot.day].slice(0,3)} {slot.startTime}–{slot.endTime} · {tSlot(slot.type)}
-                  </span>
-                                ))}
-                            </div>
-                        )}
-                        <div style={{ overflowX:"auto" }}>
-                            <table style={{ width:"100%", borderCollapse:"collapse", fontSize:11 }}>
-                                <thead>
-                                <tr>
-                                    <th style={{ padding:"8px 12px", textAlign:"left", color:t.textDim, fontWeight:600, borderBottom:`1px solid ${t.divider}`, position:"sticky", top:0, background:t.glass, zIndex:1, whiteSpace:"nowrap" }}>{tr("timetable_week")}</th>
-                                    <th style={{ padding:"8px 12px", textAlign:"left", color:t.textDim, fontWeight:600, borderBottom:`1px solid ${t.divider}`, position:"sticky", top:0, background:t.glass, zIndex:1 }}>{tr("timetable_date")}</th>
-                                    {(sel.timetable||[]).map(slot=>(
-                                        <th key={slot.id} style={{ padding:"8px 12px", textAlign:"center", color:sel.color, fontWeight:600, borderBottom:`1px solid ${t.divider}`, position:"sticky", top:0, background:t.glass, zIndex:1, whiteSpace:"nowrap" }}>
-                                            {tSlot(slot.type)}<div style={{ fontSize:9, color:t.textDim, fontWeight:400 }}>{DAYS_FR[slot.day].slice(0,3)} {slot.startTime}</div>
-                                        </th>
-                                    ))}
-                                </tr>
-                                </thead>
-                                <tbody>
-                                {Array.from({length:sel.totalWeeks||14},(_,wi)=>{
-                                    const wn=wi+1;
-                                    const prog=courseProgress?.[sel.id]?.[String(wn)]||{};
-                                    const wDate=sel.semesterStart?(()=>{ const d=toMonday(localDate(sel.semesterStart)); d.setDate(d.getDate()+wi*7); return d; })():null;
-                                    const wLabel=wDate?wDate.toLocaleDateString(_LANG==="fr"?"fr-FR":"en-US",{day:"2-digit",month:"short"}):"";
-                                    const now2=new Date();
-                                    const isCur=wDate&&(()=>{ const end=new Date(wDate); end.setDate(end.getDate()+7); return now2>=wDate&&now2<end; })();
-                                    return (
-                                        <tr key={wn} style={{ background:isCur?sel.color+"0d":"transparent", borderBottom:`1px solid ${t.divider}` }}>
-                                            <td style={{ padding:"7px 12px", color:isCur?sel.color:t.textSub, fontWeight:isCur?700:400, whiteSpace:"nowrap" }}>
-                                                S{wn} {isCur&&<span style={{ fontSize:9 }}>{tr("today_indicator")}</span>}
-                                            </td>
-                                            <td style={{ padding:"7px 12px", color:t.textDim, fontSize:10 }}>{wLabel}</td>
-                                            {(sel.timetable||[]).map(slot=>(
-                                                <td key={slot.id} style={{ padding:"7px 12px", textAlign:"center" }}>
-                                                    <input type="checkbox" checked={!!prog[slot.id]} onChange={()=>onToggleSession(sel.id,wn,slot.id)}
-                                                           style={{ width:16, height:16, accentColor:sel.color, cursor:"pointer" }} />
-                                                </td>
-                                            ))}
-                                        </tr>
-                                    );
-                                })}
-                                </tbody>
-                            </table>
-                        </div>
-                        {/* Exam checklists for this course */}
-                        {exams.filter(e=>e.courseId===sel.id).length>0 && (
-                            <div style={{ borderTop:`1px solid ${t.divider}`, padding:"14px 16px" }}>
-                                <div style={{ fontSize:12, fontWeight:700, color:t.textSub, marginBottom:10 }}>{tr("exam_prep")}</div>
-                                <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-                                    {exams.filter(e=>e.courseId===sel.id).sort((a,b)=>a.date.localeCompare(b.date)).map(exam=>{
-                                        const et=EXAM_TYPES.find(x=>x.id===exam.type);
-                                        const diff=Math.round((new Date(exam.date+"T12:00:00")-new Date(today+"T12:00:00"))/86400000);
-                                        const urg=diff<=0?"#f87171":diff<=3?"#f97316":diff<=7?"#fbbf24":t.textDim;
-                                        const checklist=exam.checklist||[];
-                                        const doneCount=checklist.filter(i=>i.done).length;
-                                        const donePct=checklist.length?Math.round(doneCount/checklist.length*100):0;
-                                        return (
-                                            <div key={exam.id} style={{ borderRadius:10, border:`1px solid ${t.cardBdr}`, overflow:"hidden" }}>
-                                                <div style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 12px", background:t.progressBg }}>
-                                                    <span style={{ fontSize:13 }}>{et?.emoji||"📋"}</span>
-                                                    <span style={{ flex:1, fontSize:12, fontWeight:700, color:t.text }}>{exam.name}</span>
-                                                    <span style={{ fontSize:10, fontWeight:700, color:urg }}>{relDayLabel(diff)}</span>
-                                                    {checklist.length>0 && <span style={{ fontSize:10, color:t.textDim }}>{doneCount}/{checklist.length}</span>}
-                                                    {exam.grade != null && <span style={{ fontSize:11, fontWeight:800, color:gradeColor(exam.grade) }}>{exam.grade}{exam.weight?<span style={{ fontWeight:400, color:t.textDim }}> ({exam.weight}%)</span>:null}</span>}
-                                                    {diff>1 && !exam.revisionsPlanned && <button onClick={()=>onPlanRevisions(exam)} title={L("Ajoute des tâches de révision à J-7, J-5, J-3 et J-1","Adds review tasks on D-7, D-5, D-3 and D-1")} style={{ fontSize:10, padding:"2px 8px", borderRadius:7, border:"1px solid rgba(var(--acc),0.4)", background:"transparent", color:"rgb(var(--acc-mid))", cursor:"pointer" }}>📅 {L("Planifier les révisions","Plan reviews")}</button>}
-                                                    {exam.revisionsPlanned && diff>=0 && <span style={{ fontSize:10, color:"rgb(var(--acc-mid))" }} title={L("Tâches de révision ajoutées","Review tasks added")}>📅✓</span>}
-                                                    <button onClick={()=>openEditExam(exam)} title={diff<0?L("Ajouter la note","Add grade"):L("Modifier","Edit")} style={{ background:"none", border:"none", cursor:"pointer", fontSize:11, opacity:0.6 }}>{diff<0 && exam.grade==null ? "🎯" : "✏️"}</button>
-                                                </div>
-                                                {checklist.length>0 && (
-                                                    <div style={{ height:3, background:t.progressBg }}>
-                                                        <div style={{ height:"100%", width:`${donePct}%`, background:donePct===100?"#34d399":sel.color, transition:"width 0.3s" }}/>
-                                                    </div>
-                                                )}
-                                                <div style={{ padding:"8px 12px" }}>
-                                                    {checklist.map(item=>(
-                                                        <div key={item.id} style={{ display:"flex", alignItems:"center", gap:7, marginBottom:4 }}>
-                                                            <input type="checkbox" checked={item.done} onChange={()=>onUpdateExam(exam.id,{checklist:checklist.map(i=>i.id===item.id?{...i,done:!i.done}:i)})}
-                                                                   style={{ width:13, height:13, accentColor:sel.color, cursor:"pointer", flexShrink:0 }}/>
-                                                            <span style={{ flex:1, fontSize:11, color:item.done?t.textDim:t.text, textDecoration:item.done?"line-through":"none" }}>{item.text}</span>
-                                                            <button onClick={()=>onUpdateExam(exam.id,{checklist:checklist.filter(i=>i.id!==item.id)})}
-                                                                    style={{ background:"none", border:"none", color:t.delColor, cursor:"pointer", fontSize:11, opacity:0.35, padding:"1px 3px" }}
-                                                                    onMouseEnter={e=>e.currentTarget.style.opacity="1"} onMouseLeave={e=>e.currentTarget.style.opacity="0.35"}>✕</button>
-                                                        </div>
-                                                    ))}
-                                                    <ChecklistAddItem examId={exam.id} checklist={checklist} onUpdateExam={onUpdateExam} s={s}/>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                ) : (
-                    <div className="gc" style={{ ...s.card, display:"flex", alignItems:"center", justifyContent:"center", color:t.textDim, fontSize:13, minHeight:200 }}>
-                        {tr("select_course")}
-                    </div>
-                )}
-            </div>
+        </div>
 
             {/* Add/edit course modal */}
             {showAddCourse&&(
-                <div onClick={e=>{ if(e.target===e.currentTarget){ setShowCourse(false); resetCourse(); } }} style={{ position:"fixed",inset:0,zIndex:998,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"flex-start",justifyContent:"center",paddingTop:50,overflow:"auto" }}>
-                    <div style={{ width:"100%",maxWidth:560,background:t.glass,border:`1px solid ${t.glassBdr}`,borderRadius:18,backdropFilter:"blur(24px)",WebkitBackdropFilter:"blur(24px)",boxShadow:"0 24px 80px rgba(0,0,0,0.5)",margin:"0 16px 60px",overflow:"hidden" }}>
+                <div onClick={e=>{ if(e.target===e.currentTarget){ setShowCourse(false); resetCourse(); } }} role="dialog" aria-modal="true" style={{ position:"fixed",inset:0,zIndex:998,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"flex-start",justifyContent:"center",paddingTop:50,overflow:"auto" }}>
+                    <div style={{ width:"100%",maxWidth:560,background:t.pane,border:`1px solid ${t.glassBdr}`,borderRadius:18,backdropFilter:"blur(24px)",WebkitBackdropFilter:"blur(24px)",boxShadow:"0 24px 80px rgba(0,0,0,0.5)",margin:"0 16px 60px",overflow:"hidden" }}>
                         <div style={{ padding:"14px 18px",borderBottom:`1px solid ${t.divider}`,display:"flex",alignItems:"center",justifyContent:"space-between" }}>
                             <span style={{ fontSize:15,fontWeight:700,color:t.text }}>{editingCourse?tr("edit_course_title"):tr("new_course_title")}</span>
                             <button onClick={()=>{ setShowCourse(false); resetCourse(); }} style={{ background:"none",border:"none",color:t.textSub,cursor:"pointer",fontSize:16 }}>✕</button>
@@ -382,8 +202,8 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
 
             {/* Add exam modal */}
             {showAddExam&&(
-                <div onClick={e=>{ if(e.target===e.currentTarget) resetExamForm(); }} style={{ position:"fixed",inset:0,zIndex:998,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",padding:20 }}>
-                    <div style={{ width:"100%",maxWidth:460,background:t.glass,border:`1px solid ${t.glassBdr}`,borderRadius:18,backdropFilter:"blur(24px)",WebkitBackdropFilter:"blur(24px)",boxShadow:"0 24px 80px rgba(0,0,0,0.5)",overflow:"hidden" }}>
+                <div onClick={e=>{ if(e.target===e.currentTarget) resetExamForm(); }} role="dialog" aria-modal="true" style={{ position:"fixed",inset:0,zIndex:998,background:"rgba(0,0,0,0.55)",backdropFilter:"blur(8px)",WebkitBackdropFilter:"blur(8px)",display:"flex",alignItems:"center",justifyContent:"center",padding:20 }}>
+                    <div style={{ width:"100%",maxWidth:460,background:t.pane,border:`1px solid ${t.glassBdr}`,borderRadius:18,backdropFilter:"blur(24px)",WebkitBackdropFilter:"blur(24px)",boxShadow:"0 24px 80px rgba(0,0,0,0.5)",overflow:"hidden" }}>
                         <div style={{ padding:"14px 18px",borderBottom:`1px solid ${t.divider}`,display:"flex",alignItems:"center",justifyContent:"space-between" }}>
                             <span style={{ fontSize:15,fontWeight:700,color:t.text }}>{editingExam ? L("Modifier l'échéance","Edit deadline") : tr("new_dl_title")}</span>
                             <button onClick={resetExamForm} style={{ background:"none",border:"none",color:t.textSub,cursor:"pointer",fontSize:16 }}>✕</button>
@@ -423,6 +243,6 @@ export function CoursesView({ courses, courseProgress, exams, onAddCourse, onUpd
                     </div>
                 </div>
             )}
-        </div>
+        </>
     );
 }

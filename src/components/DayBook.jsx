@@ -357,7 +357,7 @@ export function DayBook({ selectedDay, onSelectDay, d, t }) {
 
             <div onTouchStart={e => { touch.current = e.touches[0].clientX; }}
                  onTouchEnd={e => { const dx = e.changedTouches[0].clientX - (touch.current ?? 0); if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1); }}
-                 style={{ position:"relative", minWidth:0, padding:12, borderRadius:22, perspective:2600 }}>
+                 style={{ position:"relative", minWidth:0, padding:12, borderRadius:22, perspective:6000, overflow:"clip", overflowClipMargin:"4px" }}>
                 <div aria-hidden="true" className={`wb-frame-${ph}`} style={{ position:"absolute", inset:0, borderRadius:22, background:cover, boxShadow:`0 30px 60px -30px rgba(40,5,20,0.7), inset 0 1px 0 rgba(255,255,255,0.12)` }} />
                 {narrow
                     ? <div key={shown} className="fi" style={{ position:"relative", borderRadius:12, overflow:"hidden", background:PAPER }}>

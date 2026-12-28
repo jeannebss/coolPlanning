@@ -1,7 +1,6 @@
-import { useEffect } from "react";
 import { Dish } from "./Dish.jsx";
 import { FlipPages, PageArrow } from "./FlipPages.jsx";
-import { useFlip } from "../lib/hooks.js";
+import { useBookKeys, useFlip } from "../lib/hooks.js";
 import { L, tr } from "../lib/i18n.js";
 import { INK, LINE, PAPER, SERIF, SUB } from "../lib/notebook.js";
 import { RECIPE_KINDS, kindOf, scaleIngredient } from "../lib/recipes.js";
@@ -99,18 +98,7 @@ function RightPage({ recipe:r, number, onCook, onOpen, onKind }) {
 export function RecipeBook({ recipes, kinds, at, onAt, servings, onServings, onOpen, onCook, onKind, t }) {
     const index = recipes.findIndex(r => r.id === at), spread = (index + 1) * 2, last = recipes.length * 2;
     const { flip, go } = useFlip(spread, to => onAt(to ? recipes[to / 2 - 1].id : null));
-    // ← → turn the pages, except while typing or when something is open on top of the book
-    useEffect(() => {
-        const onKey = e => {
-            const step = { ArrowRight:2, ArrowLeft:-2 }[e.key], to = spread + step;
-            if (!step || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || to < 0 || to > last) return;
-            if (e.target.closest?.("input,textarea,select,[contenteditable]") || document.querySelector('[aria-modal="true"]')) return;
-            e.preventDefault();
-            go(to);
-        };
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    });
+    useBookKeys(spread, last, go);
     const render = (i, side, still) => {
         const n = Math.floor(i / 2), r = recipes[n - 1], key = `${n}${side}${still ? "s" : ""}`;
         if (!r) return side === "left" ? <TitlePage key={key} count={recipes.length} /> : <Contents key={key} recipes={recipes} kinds={kinds} onGo={k => go((k + 1) * 2)} />;

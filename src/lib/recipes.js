@@ -85,3 +85,29 @@ export function shoppingItemLabel(it) {
     if (it.hasQty) return `${fmtQty(it.qty)}${it.unit ? " " + it.unit : ""} ${it.name}`;
     return it.count > 1 ? `${it.name} (×${it.count})` : it.name;
 }
+
+// ── Cooking with what is in the fridge ────────────────────────────────────────
+const STAPLES = ["sel", "poivre", "eau", "huile", "salt", "pepper", "water", "oil"];
+const SMALL = new Set(["de", "du", "des", "d", "la", "le", "les", "l", "a", "au", "aux", "of", "the", "en", "et"]);
+// "Pommes de terre (petites)" → ["patate"]: no accent, no plural, no small words
+const words = name => (name || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/œ/g, "oe").replace(/\(.*?\)|,.*$/g, "").replace(/pommes? de terre/g, "patate")
+    .split(/[^a-z0-9]+/).filter(w => w && !SMALL.has(w)).map(w => w.length > 3 ? w.replace(/[sx]$/, "") : w);
+const covers = (a, b) => a.length > 0 && a.every(w => b.includes(w));
+export const sameFood = (a, b) => { const x = words(a), y = words(b); return x.length === y.length && covers(x, y); };
+const isStaple = name => STAPLES.includes(words(name)[0]);
+const foodsOf = r => (r.ingredients || []).map(x => parseIngredient(x).name).filter(x => words(x).length && !isStaple(x));
+
+// Every ingredient of her recipes once, the most used first
+export function knownIngredients(recipes) {
+    const all = [];
+    recipes.flatMap(foodsOf).forEach(name => { const e = all.find(x => sameFood(x.name, name)); if (e) e.n++; else all.push({ name, n:1 }); });
+    return all.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "fr")).map(x => x.name);
+}
+// Recipes using something from the fridge, fewest missing ingredients first ("parmesan" covers "parmesan râpé")
+export function cookFrom(recipes, fridge) {
+    const own = fridge.map(words);
+    return recipes.map(recipe => {
+        const foods = foodsOf(recipe), missing = foods.filter(f => { const w = words(f); return !own.some(o => covers(o, w)); });
+        return { recipe, missing, have:foods.length - missing.length };
+    }).filter(x => x.have > 0).sort((a, b) => a.missing.length - b.missing.length || b.have - a.have);
+}

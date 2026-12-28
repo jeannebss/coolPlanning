@@ -162,6 +162,9 @@ export function BooksView({ books, log, settings, dayKey, onBooks, onSettings, o
     const counts = { reading:0, toread:0, read:0 }; books.forEach(b => { counts[b.status] = (counts[b.status] || 0) + 1; });
     const shelf = books.filter(b => b.status === tab).sort((a, b) => tab === "read" ? (b.finishedAt || "").localeCompare(a.finishedAt || "") : 0);
 
+    const toStart = books.filter(b => b.status === "toread").slice(0, 4);
+    const showPages = !!cur || week.some(dk => log?.[dk] > 0);      // nothing to count without a book
+
     const update = (id, patch) => onBooks(books.map(b => b.id === id ? { ...b, ...patch } : b));
     const add = e => {
         e.preventDefault();
@@ -205,10 +208,15 @@ export function BooksView({ books, log, settings, dayKey, onBooks, onSettings, o
                                 )}
                             </div>
                         </div>
-                    ) : <p style={{ margin:0, fontSize:13, color:t.textSub }}>{L("Commence un livre de ta liste « À lire », ou ajoute-en un.", "Start a book from your “To read” list, or add one.")}</p>}
+                    ) : toStart.length > 0 ? (
+                        <div style={{ display:"flex", gap:22, alignItems:"center", flexWrap:"wrap" }}>
+                            <p style={{ margin:0, flex:"1 1 160px", fontFamily:FONT_EM, fontSize:22, lineHeight:1.25, color:t.text }}>{L("Par lequel tu commences ?", "Which one first?")}</p>
+                            {toStart.map(b => <button key={b.id} type="button" className="pill" onClick={() => { update(b.id, { status:"reading", startedAt:b.startedAt || dayKey }); onSettings({ currentBook:b.id }); setTab("reading"); }} aria-label={L(`Commencer ${b.title}`, `Start ${b.title}`)} title={b.title} style={{ padding:0, border:"none", background:"none", cursor:"pointer", textAlign:"left" }}><Cover book={b} w={78} h={112} /></button>)}
+                        </div>
+                    ) : <p style={{ margin:0, fontSize:14, color:t.textSub }}>{L("Ajoute un livre ci-dessous : il s'affichera ici pendant que tu le lis.", "Add a book below: it shows here while you read it.")}</p>}
                 </GlassCard>
 
-                <GlassCard s={s} label={L("Pages lues", "Pages read")}>
+                {showPages && <GlassCard s={s} label={L("Pages lues", "Pages read")}>
                     <CardTitle main={L("Pages", "Pages")} accent={L("lues", "read")} right={`${readThisYear} ${L(readThisYear > 1 ? "livres lus en" : "livre lu en", readThisYear > 1 ? "books read in" : "book read in")} ${year}`} t={t} />
                     <div style={{ display:"flex", alignItems:"baseline", gap:6 }}>
                         <span style={{ fontFamily:FONT_EM, fontSize:44, lineHeight:1, color:t.text }}>{todayPages}</span>
@@ -231,7 +239,7 @@ export function BooksView({ books, log, settings, dayKey, onBooks, onSettings, o
                         <input type="number" min="1" max="500" defaultValue={goal} onBlur={e => { const n = Math.max(1, Math.min(500, parseInt(e.target.value, 10) || PAGES_GOAL)); if (n !== goal) onSettings({ pagesGoal:n }); }} style={{ ...s.input, width:70 }} />
                         {L("pages", "pages")}
                     </label>
-                </GlassCard>
+                </GlassCard>}
             </div>
 
             {/* shelf */}

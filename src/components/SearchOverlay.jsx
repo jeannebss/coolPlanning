@@ -1,18 +1,26 @@
 import { useMemo } from "react";
 import { StarRating } from "./common.jsx";
 import { catIcon } from "../lib/categories.js";
-import { _LANG, tr } from "../lib/i18n.js";
+import { addDaysKey, eventsOn } from "../lib/agenda.js";
+import { L, _LANG, tr } from "../lib/i18n.js";
+import { getTodayKey, localDate } from "../lib/utils.js";
+
+// "Été" and "ete" are the same word when searching
+const plain = v => (v ?? "").toString().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const day = dk => dk ? localDate(dk).toLocaleDateString(_LANG === "fr" ? "fr-FR" : "en-US", { day:"numeric", month:"short", year:"numeric" }) : "";
+// The day to open for an event: its date, or the next time it comes back
+const eventDay = (e, today) => !e.repeat?.length ? e.date : Array.from({ length:28 }, (_, i) => addDaysKey(today > e.date ? today : e.date, i)).find(dk => eventsOn([e], dk).length) || e.date;
 
 // ── SearchOverlay ─────────────────────────────────────────────────────────────
 
 export function SearchOverlay({ data, t, s, searchQ, setSearchQ, searchInputRef, onClose, onGoTo }) {
     const results = useMemo(() => {
-        const q = searchQ.trim().toLowerCase();
+        const q = plain(searchQ.trim()), today = getTodayKey();
         if (q.length <= 1) return [];
-        const has = v => (v||"").toString().toLowerCase().includes(q);
+        const has = v => plain(v).includes(q);
         // short excerpt around the match, for long texts (journal, reviews)
         const excerpt = txt => {
-            const i = txt.toLowerCase().indexOf(q);
+            const i = plain(txt).indexOf(q);
             if (i < 0) return txt.slice(0,80);
             const start = Math.max(0, i-30);
             return (start>0?"…":"") + txt.slice(start, i+q.length+50).replace(/\n/g," ") + (i+q.length+50 < txt.length ? "…" : "");
@@ -44,6 +52,13 @@ export function SearchOverlay({ data, t, s, searchQ, setSearchQ, searchInputRef,
         });
         (data.longGoals||[]).forEach(g => { if (has(g.title) || has(g.why)) found.push({ icon:"🎯", text:g.title, sub:"", done:!!g.doneAt, kind:_LANG==="fr"?"Objectif":"Goal", go:["goals"] }); });
         (data.books||[]).forEach(b => { if (has(b.title) || has(b.author) || has(b.review)) found.push({ icon:"📚", text:b.title, sub:b.author||"", done:b.status==="read", kind:_LANG==="fr"?"Livre":"Book", go:["books"] }); });
+        (data.events||[]).filter(e => has(e.title)).sort((a,b)=>b.date.localeCompare(a.date)).forEach(e => { const dk = eventDay(e, today);
+            found.push({ icon:"🗓️", text:e.title, sub:[day(dk), e.time, e.repeat?.length && L("chaque semaine","every week")].filter(Boolean).join(" · "), kind:L("Événement","Event"), go:["today", dk] }); });
+        const travel = data.travel || {}, seen = new Set();
+        const place = (icon, text, sub, kind) => { const k = plain(text); if (seen.has(k)) return; seen.add(k); found.push({ icon, text, sub, kind, go:["travel"] }); };
+        (travel.trips||[]).forEach(x => { if ([x.title, x.place, x.note, ...(x.prep||[]).map(p=>p.text)].some(has)) place("✈️", x.title || x.place, [day(x.start), day(x.end)].filter(Boolean).join(" → "), L("Voyage","Trip")); });
+        (travel.cities||[]).forEach(c => { if (has(c.name)) place("📍", c.name, "", L("Ville","City")); });
+        (travel.bucket||[]).forEach(b => { if (has(b.place)) place("🌠", b.place, "", L("Rêve de voyage","Travel dream")); });
         (data.courses||[]).forEach(c => { if (has(c.name)) found.push({ icon:"🎓", text:c.name, kind:tr("tab_courses"), go:["cours"] }); });
         (data.exams||[]).forEach(e => { if (has(e.name)) found.push({ icon:"📋", text:e.name, sub:e.date, kind:tr("tab_courses"), go:["cours"] }); });
         return found;

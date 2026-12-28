@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FLIP_MS, reduced } from "./notebook.js";
 
 // ── Shared hooks/components ────────────────────────────────────────────────────
@@ -25,4 +25,19 @@ export function useFlip(spread, onSpread) {
         onSpread(to);
     };
     return { flip, go };
+}
+
+// ← → turn the pages of a book, except while typing or when something is open on top of it.
+export function useBookKeys(spread, last, go) {
+    useEffect(() => {
+        const onKey = e => {
+            const step = { ArrowRight:2, ArrowLeft:-2 }[e.key], to = spread + step;
+            if (!step || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || to < 0 || to > last) return;
+            if (e.target.closest?.("input,textarea,select,[contenteditable]") || document.querySelector('[aria-modal="true"]')) return;
+            e.preventDefault();
+            go(to);
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    });
 }
